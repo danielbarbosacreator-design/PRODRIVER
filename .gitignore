@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+.sync/
+# assets baixados pelo script (licenças registradas em public/assets/manifest.json)
+public/assets/kenney/
+public/assets/textures/
+public/assets/hdri/
+public/assets/manifest.json
+public/assets/audio/engine/**/*.ogg
+public/assets/audio/engine/**/*.wav
+public/assets/audio/engine/**/*.mp3

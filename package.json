@@ -1,0 +1,23 @@
+{
+  "name": "pro-drive-city-life",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PRO DRIVE — City Life Simulator (projeto experimental, independente do Pro Creator)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "assets": "node scripts/fetch-assets.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.14.0",
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.172.0",
+    "typescript": "5.7.3",
+    "vite": "6.0.11"
+  }
+}
