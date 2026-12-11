@@ -1,0 +1,55 @@
+{
+ "origem": "Gravação fornecida pelo usuário: \"Efeito Sonoro de Carro Esportivo Acelerando - Download Gratis Para Editores.mp3\" — licença a confirmar antes de qualquer publicação.",
+ "metodo": "Loops curtos extraídos por trecho, com tom achatado (variação de pitch removida) e emenda com crossfade; o motor varia o pitch pelo RPM real.",
+ "samples": [
+  {
+   "file": "low_on.wav",
+   "rpm": 1650,
+   "load": "on",
+   "f0": 65.5,
+   "seconds": 0.321
+  },
+  {
+   "file": "a_on.wav",
+   "rpm": 2500,
+   "load": "on",
+   "f0": 100.7,
+   "seconds": 0.255
+  },
+  {
+   "file": "b_on.wav",
+   "rpm": 3000,
+   "load": "on",
+   "f0": 120.9,
+   "seconds": 0.252
+  },
+  {
+   "file": "c_on.wav",
+   "rpm": 3350,
+   "load": "on",
+   "f0": 134.1,
+   "seconds": 0.256
+  },
+  {
+   "file": "d_on.wav",
+   "rpm": 3800,
+   "load": "on",
+   "f0": 151.8,
+   "seconds": 0.283
+  },
+  {
+   "file": "hi_off.wav",
+   "rpm": 3100,
+   "load": "off",
+   "f0": 123.1,
+   "seconds": 0.317
+  },
+  {
+   "file": "mid_off.wav",
+   "rpm": 2750,
+   "load": "off",
+   "f0": 109.4,
+   "seconds": 0.32
+  }
+ ]
+}
