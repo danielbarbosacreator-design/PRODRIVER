@@ -1,153 +1,194 @@
 {
-  "generatedAt": "2026-12-10T23:55:15.853Z",
-  "note": "Somente recursos CC0. Ver ASSETS.md.",
-  "kenney": {},
-  "textures": {
-    "asphalt": {
-      "id": "asphalt_02",
-      "name": "Asphalt 02",
-      "source": "https://polyhaven.com/a/asphalt_02",
-      "authors": [
-        "Rob Tuytel"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "2k",
-      "maps": {
-        "diff": "assets/textures/asphalt/diff.jpg",
-        "nor": "assets/textures/asphalt/nor.jpg",
-        "rough": "assets/textures/asphalt/rough.jpg"
-      }
-    },
-    "sidewalk": {
-      "id": "concrete_pavement",
-      "name": "Concrete Pavement",
-      "source": "https://polyhaven.com/a/concrete_pavement",
-      "authors": [
-        "Charlotte Baglioni"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/sidewalk/diff.jpg",
-        "nor": "assets/textures/sidewalk/nor.jpg",
-        "rough": "assets/textures/sidewalk/rough.jpg"
-      }
-    },
-    "grass": {
-      "id": "aerial_grass_rock",
-      "name": "Aerial Grass Rock",
-      "source": "https://polyhaven.com/a/aerial_grass_rock",
-      "authors": [
-        "Rob Tuytel"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/grass/diff.jpg",
-        "nor": "assets/textures/grass/nor.jpg",
-        "rough": "assets/textures/grass/rough.jpg"
-      }
-    },
-    "dirt": {
-      "id": "brown_mud_leaves_01",
-      "name": "Brown Mud Leaves 01",
-      "source": "https://polyhaven.com/a/brown_mud_leaves_01",
-      "authors": [
-        "Rob Tuytel"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/dirt/diff.jpg",
-        "nor": "assets/textures/dirt/nor.jpg",
-        "rough": "assets/textures/dirt/rough.jpg"
-      }
-    },
-    "gravel": {
-      "id": "gravel_floor",
-      "name": "Gravel Floor",
-      "source": "https://polyhaven.com/a/gravel_floor",
-      "authors": [
-        "Jenelle van Heerden",
-        "Matterfield"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/gravel/diff.jpg",
-        "nor": "assets/textures/gravel/nor.jpg",
-        "rough": "assets/textures/gravel/rough.jpg"
-      }
-    },
-    "concrete": {
-      "id": "concrete_wall_008",
-      "name": "Concrete Wall 008",
-      "source": "https://polyhaven.com/a/concrete_wall_008",
-      "authors": [
-        "Dario Barresi",
-        "Charlotte Baglioni"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/concrete/diff.jpg",
-        "nor": "assets/textures/concrete/nor.jpg",
-        "rough": "assets/textures/concrete/rough.jpg"
-      }
-    },
-    "roof": {
-      "id": "clay_roof_tiles",
-      "name": "Clay Roof Tiles",
-      "source": "https://polyhaven.com/a/clay_roof_tiles",
-      "authors": [
-        "Amal Kumar"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/roof/diff.jpg",
-        "nor": "assets/textures/roof/nor.jpg",
-        "rough": "assets/textures/roof/rough.jpg"
-      }
-    },
-    "plaster": {
-      "id": "painted_plaster_wall",
-      "name": "Painted Plaster Wall",
-      "source": "https://polyhaven.com/a/painted_plaster_wall",
-      "authors": [
-        "Amal Kumar"
-      ],
-      "license": "CC0 1.0 Universal",
-      "resolution": "1k",
-      "maps": {
-        "diff": "assets/textures/plaster/diff.jpg",
-        "nor": "assets/textures/plaster/nor.jpg",
-        "rough": "assets/textures/plaster/rough.jpg"
-      }
-    }
-  },
-  "hdri": {
-    "id": "kloofendal_48d_partly_cloudy_puresky",
-    "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
-    "authors": [
-      "Greg Zaal",
-      "Jarod Guest"
-    ],
-    "license": "CC0 1.0 Universal",
-    "files": {
-      "1k": "assets/hdri/sky_1k.rgbe.png"
-    }
-  },
-  "failures": [
-    "kenney city-kit-roads: link .zip não encontrado em https://kenney.nl/assets/city-kit-roads",
-    "kenney city-kit-suburban: link .zip não encontrado em https://kenney.nl/assets/city-kit-suburban",
-    "kenney city-kit-commercial: link .zip não encontrado em https://kenney.nl/assets/city-kit-commercial",
-    "kenney city-kit-industrial: link .zip não encontrado em https://kenney.nl/assets/city-kit-industrial",
-    "kenney car-kit: link .zip não encontrado em https://kenney.nl/assets/car-kit",
-    "kenney nature-kit: link .zip não encontrado em https://kenney.nl/assets/nature-kit"
-  ],
-  "remap": {
-    "assets/cars/audi-rsq8.glb": "assets/cars/audi-rsq8.gltf.json"
+ "generatedAt": "2026-12-10T23:55:15.853Z",
+ "note": "Somente recursos CC0. Ver ASSETS.md.",
+ "kenney": {
+  "car-kit": {
+   "source": "https://kenney.nl/assets/car-kit",
+   "mirror": "https://github.com/VriskaSekret/car_game (assets/GLB format, commit 77b0b3a)",
+   "author": "Kenney (www.kenney.nl)",
+   "license": "CC0 1.0 Universal",
+   "use": "veículos jogáveis, rodas da garagem e trânsito",
+   "path": "assets/kenney/car-kit/",
+   "models": [
+    "delivery.glb",
+    "hatchback-sports.glb",
+    "police.glb",
+    "race-future.glb",
+    "race.glb",
+    "sedan-sports.glb",
+    "sedan.glb",
+    "suv-luxury.glb",
+    "suv.glb",
+    "taxi.glb",
+    "truck.glb",
+    "van.glb",
+    "wheel-dark.glb",
+    "wheel-default.glb",
+    "wheel-racing.glb"
+   ]
   }
+ },
+ "textures": {
+  "asphalt": {
+   "id": "asphalt_02",
+   "name": "Asphalt 02",
+   "source": "https://polyhaven.com/a/asphalt_02",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "2k",
+   "maps": {
+    "diff": "assets/textures/asphalt/diff.jpg",
+    "nor": "assets/textures/asphalt/nor.jpg",
+    "rough": "assets/textures/asphalt/rough.jpg"
+   }
+  },
+  "sidewalk": {
+   "id": "concrete_pavement",
+   "name": "Concrete Pavement",
+   "source": "https://polyhaven.com/a/concrete_pavement",
+   "authors": [
+    "Charlotte Baglioni"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/sidewalk/diff.jpg",
+    "nor": "assets/textures/sidewalk/nor.jpg",
+    "rough": "assets/textures/sidewalk/rough.jpg"
+   }
+  },
+  "grass": {
+   "id": "aerial_grass_rock",
+   "name": "Aerial Grass Rock",
+   "source": "https://polyhaven.com/a/aerial_grass_rock",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/grass/diff.jpg",
+    "nor": "assets/textures/grass/nor.jpg",
+    "rough": "assets/textures/grass/rough.jpg"
+   }
+  },
+  "dirt": {
+   "id": "brown_mud_leaves_01",
+   "name": "Brown Mud Leaves 01",
+   "source": "https://polyhaven.com/a/brown_mud_leaves_01",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/dirt/diff.jpg",
+    "nor": "assets/textures/dirt/nor.jpg",
+    "rough": "assets/textures/dirt/rough.jpg"
+   }
+  },
+  "gravel": {
+   "id": "gravel_floor",
+   "name": "Gravel Floor",
+   "source": "https://polyhaven.com/a/gravel_floor",
+   "authors": [
+    "Jenelle van Heerden",
+    "Matterfield"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/gravel/diff.jpg",
+    "nor": "assets/textures/gravel/nor.jpg",
+    "rough": "assets/textures/gravel/rough.jpg"
+   }
+  },
+  "concrete": {
+   "id": "concrete_wall_008",
+   "name": "Concrete Wall 008",
+   "source": "https://polyhaven.com/a/concrete_wall_008",
+   "authors": [
+    "Dario Barresi",
+    "Charlotte Baglioni"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/concrete/diff.jpg",
+    "nor": "assets/textures/concrete/nor.jpg",
+    "rough": "assets/textures/concrete/rough.jpg"
+   }
+  },
+  "roof": {
+   "id": "clay_roof_tiles",
+   "name": "Clay Roof Tiles",
+   "source": "https://polyhaven.com/a/clay_roof_tiles",
+   "authors": [
+    "Amal Kumar"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/roof/diff.jpg",
+    "nor": "assets/textures/roof/nor.jpg",
+    "rough": "assets/textures/roof/rough.jpg"
+   }
+  },
+  "plaster": {
+   "id": "painted_plaster_wall",
+   "name": "Painted Plaster Wall",
+   "source": "https://polyhaven.com/a/painted_plaster_wall",
+   "authors": [
+    "Amal Kumar"
+   ],
+   "license": "CC0 1.0 Universal",
+   "resolution": "1k",
+   "maps": {
+    "diff": "assets/textures/plaster/diff.jpg",
+    "nor": "assets/textures/plaster/nor.jpg",
+    "rough": "assets/textures/plaster/rough.jpg"
+   }
+  }
+ },
+ "hdri": {
+  "id": "kloofendal_48d_partly_cloudy_puresky",
+  "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+  "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "authors": [
+   "Greg Zaal",
+   "Jarod Guest"
+  ],
+  "license": "CC0 1.0 Universal",
+  "files": {
+   "1k": "assets/hdri/sky_1k.rgbe.png"
+  }
+ },
+ "failures": [
+  "kenney city-kit-roads: link .zip não encontrado em https://kenney.nl/assets/city-kit-roads",
+  "kenney city-kit-suburban: link .zip não encontrado em https://kenney.nl/assets/city-kit-suburban",
+  "kenney city-kit-commercial: link .zip não encontrado em https://kenney.nl/assets/city-kit-commercial",
+  "kenney city-kit-industrial: link .zip não encontrado em https://kenney.nl/assets/city-kit-industrial",
+  "kenney car-kit: link .zip não encontrado em https://kenney.nl/assets/car-kit",
+  "kenney nature-kit: link .zip não encontrado em https://kenney.nl/assets/nature-kit"
+ ],
+ "remap": {
+  "assets/cars/audi-rsq8.glb": "assets/cars/audi-rsq8.gltf.json",
+  "assets/kenney/car-kit/delivery.glb": "assets/kenney/car-kit/delivery.gltf.json",
+  "assets/kenney/car-kit/hatchback-sports.glb": "assets/kenney/car-kit/hatchback-sports.gltf.json",
+  "assets/kenney/car-kit/police.glb": "assets/kenney/car-kit/police.gltf.json",
+  "assets/kenney/car-kit/race-future.glb": "assets/kenney/car-kit/race-future.gltf.json",
+  "assets/kenney/car-kit/race.glb": "assets/kenney/car-kit/race.gltf.json",
+  "assets/kenney/car-kit/sedan-sports.glb": "assets/kenney/car-kit/sedan-sports.gltf.json",
+  "assets/kenney/car-kit/sedan.glb": "assets/kenney/car-kit/sedan.gltf.json",
+  "assets/kenney/car-kit/suv-luxury.glb": "assets/kenney/car-kit/suv-luxury.gltf.json",
+  "assets/kenney/car-kit/suv.glb": "assets/kenney/car-kit/suv.gltf.json",
+  "assets/kenney/car-kit/taxi.glb": "assets/kenney/car-kit/taxi.gltf.json",
+  "assets/kenney/car-kit/truck.glb": "assets/kenney/car-kit/truck.gltf.json",
+  "assets/kenney/car-kit/van.glb": "assets/kenney/car-kit/van.gltf.json",
+  "assets/kenney/car-kit/wheel-dark.glb": "assets/kenney/car-kit/wheel-dark.gltf.json",
+  "assets/kenney/car-kit/wheel-default.glb": "assets/kenney/car-kit/wheel-default.gltf.json",
+  "assets/kenney/car-kit/wheel-racing.glb": "assets/kenney/car-kit/wheel-racing.gltf.json"
+ }
 }
