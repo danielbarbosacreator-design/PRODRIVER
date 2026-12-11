@@ -2,10 +2,10 @@
  * Entrada: teclado (prioridade) + gamepad básico. Fornece comandos brutos;
  * a progressividade da direção é aplicada no controlador do veículo (depende da velocidade).
  */
-export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'driveMode' | 'blinkLeft' | 'blinkRight';
+export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'driveMode' | 'blinkLeft' | 'blinkRight' | 'garage';
 
 const KEYMAP: Record<string, Action> = {
-  KeyC: 'camera', KeyH: 'horn', KeyM: 'map', KeyP: 'phone', KeyL: 'lights', KeyR: 'reset', Escape: 'pause', KeyQ: 'blinkLeft', KeyE: 'blinkRight', F3: 'telemetry',
+  KeyC: 'camera', KeyH: 'horn', KeyM: 'map', KeyP: 'phone', KeyL: 'lights', KeyR: 'reset', Escape: 'pause', KeyQ: 'blinkLeft', KeyE: 'blinkRight', KeyB: 'garage', F3: 'telemetry',
   ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', MetaLeft: 'gearbox', MetaRight: 'gearbox', KeyT: 'gearbox', KeyG: 'driveMode', Fn: 'shiftDown',
 };
 
@@ -25,11 +25,14 @@ export class Input {
 
   constructor() {
     window.addEventListener('keydown', (e) => {
+      // digitando num campo (garagem/menu): não vira comando do jogo
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox')) && e.code !== 'Escape') return;
       if (e.code === 'F3' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         // Fn quase nunca chega ao navegador no macOS; se chegar (e.key === 'Fn'), reduz marcha
         const a = KEYMAP[e.code] ?? (e.key === 'Fn' ? KEYMAP.Fn : undefined);
-        if (a && (this.enabled || a === 'pause')) this.listeners.get(a)?.forEach((f) => f());
+        if (a && (this.enabled || a === 'pause' || a === 'garage')) this.listeners.get(a)?.forEach((f) => f());
       }
       this.keys.add(e.code);
     });

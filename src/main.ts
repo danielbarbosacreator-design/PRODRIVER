@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { QUALITY, PHYSICS_HZ, DRIVE_MODES, type DriveMode, type GameSettings } from './core/config';
+import { QUALITY, PHYSICS_HZ, DRIVE_MODES, type DriveMode, type DrivingTuning, type GameSettings } from './core/config';
 import { buildTestTrack, cityBumps, TRACK_SPAWN, trackSurfaceAt } from './world/testTrack';
 import { TireFx, DRIFT_LABEL } from './fx/tireFx';
 import { OpenWorld } from './world/open';
@@ -15,9 +15,13 @@ import { buildCity } from './world/city';
 import { SPAWN, groundHeight } from './world/layout';
 import { RoadGraph } from './traffic/roadGraph';
 import { Signals, Traffic } from './traffic/traffic';
-import { SPECS } from './vehicle/spec';
+import { SPECS, type VehicleSpec } from './vehicle/spec';
 import { Vehicle } from './vehicle/vehicle';
-import { buildCarRig } from './vehicle/carVisual';
+import { buildCarRig, type CarRig } from './vehicle/carVisual';
+import { Garage, rigGeometry } from './garage/garage';
+import { CarLook } from './garage/look';
+import { applySetup, defaultSetup, sanitize, type VehicleSetup } from './garage/setup';
+import { SetupStore } from './garage/store';
 import { ChaseCamera } from './camera/chaseCamera';
 import { AudioEngine } from './audio/audio';
 import { Hud, el } from './ui/hud';
@@ -80,35 +84,54 @@ async function boot() {
 
   progress(0.75, 'Preparando veículo…');
   const owned = save.data.vehicles.find((v) => v.id === save.data.activeVehicleId)!;
-  // ?carro=suv carrega o veículo de teste sem alterar o save
-  const testCar = new URLSearchParams(location.search).get('carro');
-  const ownedSpec = SPECS[owned.specId];
-  // Sem o modelo do carro do save (kits Kenney ausentes), usa o SUV de teste em vez de um veículo provisório.
-  const ownedModelOk = !!ownedSpec.modelUrl || assets.has('car-kit', ownedSpec.modelFile);
-  const baseSpec = testCar === 'suv' || !ownedModelOk ? SPECS['suv-esportivo'] : ownedSpec;
+  const qsCar = new URLSearchParams(location.search);
+  const modelOk = (id: string) => { const sp = SPECS[id]; return !!sp && (!!sp.modelUrl || assets.has('car-kit', sp.modelFile)); };
+  // garagem: veículo ativo e preparação por veículo (padrão: SUV Esportivo). ?carro=suv|<id> força um veículo (testes)
+  const store = SetupStore.local(save, 'suv-esportivo');
+  const testCar = qsCar.get('carro');
+  const wanted = testCar === 'suv' ? 'suv-esportivo' : testCar && SPECS[testCar] ? testCar : store.activeSpec;
+  let specId = modelOk(wanted) ? wanted : 'suv-esportivo';
   // ?tracao=fwd|rwd|awd — ferramenta de teste: força o tipo de tração (comparar patinada/efeitos)
-  const tracao = new URLSearchParams(location.search).get('tracao');
-  const spec = tracao === 'fwd' || tracao === 'rwd' || tracao === 'awd'
-    ? { ...baseSpec, transmission: { ...baseSpec.transmission, drive: tracao as typeof baseSpec.transmission.drive } }
-    : baseSpec;
-  const rig = await buildCarRig(assets, spec.modelFile, spec.length, spec.modelYaw, undefined, spec.modelUrl);
-  const near = (v: number, ref: number) => THREE.MathUtils.clamp(v, ref * 0.85, ref * 1.15);
-  const geom = rig.temporary ? undefined : {
-    radius: near(rig.wheelRadius, spec.wheelRadius),
-    track: near(rig.track, spec.track),
-    wheelbase: near(rig.wheelbase, spec.wheelbase),
-  };
+  const tracao = qsCar.get('tracao');
   // superfície por posição: zonas da pista de testes (grama/terra/cascalho/molhado) e o resto do mapa
   const surfaceWorld = (x: number, z: number) => trackSurfaceAt(x, z) ?? open.surfaceAt(x, z);
-  const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceWorld, geom);
+  /** Ajustes de dirigibilidade efetivos: gerais do menu combinados com os da garagem (por veículo). */
+  const drivingTuning = (st: VehicleSetup): DrivingTuning => ({
+    ...settings.tuning,
+    tcs: st.trans.tcs,
+    esc: st.trans.esc,
+    steerSensitivity: settings.tuning.steerSensitivity * st.trans.steer,
+    throttleResponse: settings.tuning.throttleResponse * st.engine.throttle,
+  });
+  const makeRig = (sp: VehicleSpec) => buildCarRig(assets, sp.modelFile, sp.length, sp.modelYaw, undefined, sp.modelUrl);
+  async function buildPlayer(id: string, st: VehicleSetup) {
+    const base = SPECS[id];
+    let tuned = applySetup(base, st).spec;
+    if (tracao === 'fwd' || tracao === 'rwd' || tracao === 'awd') tuned = { ...tuned, transmission: { ...tuned.transmission, drive: tracao } };
+    const nr = await makeRig(base);
+    const nv = new Vehicle(physics, tuned, drivingTuning(st), surfaceWorld, rigGeometry(nr, base, st.visual.wheelScale));
+    nr.alignToCom(tuned.comHeight, nv.wheels[0].local.z);
+    nr.addLightsAndPlates(city.plates, owned.plate);
+    nr.addHeadlightSpot();
+    nr.addIndicators();
+    const nl = new CarLook(nr, assets);
+    nl.apply(st.visual, st.susp.camberF, st.susp.camberR);
+    return { tuned, nr, nv, nl };
+  }
+  const stored = store.current(specId);
+  let setup = sanitize(SPECS[specId], stored ?? defaultSetup(SPECS[specId]));
+  if (!stored) { setup.trans.tcs = settings.tuning.tcs; setup.trans.esc = settings.tuning.esc; } // mantém o que já estava no menu
+  settings.tuning.tcs = setup.trans.tcs; // o menu mostra as assistências do veículo ativo
+  settings.tuning.esc = setup.trans.esc;
+  const first = await buildPlayer(specId, setup);
+  let spec: VehicleSpec = first.tuned;
+  let rig: CarRig = first.nr;
+  let vehicle: Vehicle = first.nv;
+  let look: CarLook = first.nl;
   settings.driveMode ??= 'sport';
   settings.manualGearbox ??= false;
   vehicle.mode = settings.driveMode;
   vehicle.pt.manual = settings.manualGearbox;
-  rig.alignToCom(spec.comHeight, vehicle.wheels[0].local.z);
-  rig.addLightsAndPlates(city.plates, owned.plate);
-  rig.addHeadlightSpot();
-  rig.addIndicators();
   r.scene.add(rig.root);
   // início (temporário, por pedido): na rodovia do mundo aberto, cercado de montanhas.
   // ?pista=1 → pista de testes; ?cidade=1 → última posição segura salva (ou a cidade)
@@ -164,7 +187,11 @@ async function boot() {
       vehicle.pt.manual = s.manualGearbox;
       cam.motion = s.cameraMotion;
       audio.setVolume(s.masterVolume);
-      vehicle.tuning = s.tuning;
+      // TCS/ESC do menu valem para o veículo ativo (mesmo valor da garagem)
+      setup.trans.tcs = s.tuning.tcs;
+      setup.trans.esc = s.tuning.esc;
+      store.setCurrent(specId, setup);
+      vehicle.tuning = drivingTuning(setup);
       save.markDirty();
       if (reload) void save.flush(true).then(() => location.reload());
     },
@@ -183,6 +210,64 @@ async function boot() {
     audio.suspend(p);
     if (p) void save.flush();
   }
+
+  // ---------- garagem (tecla B) ----------
+  let garagePrev = { input: true, paused: false };
+  const garage = new Garage(app, r.renderer, assets, store, {
+    specs: SPECS,
+    available: modelOk,
+    buildRig: makeRig,
+    activeSpec: () => specId,
+    toast: (m, ms) => hud.toast(m, ms),
+    onToggle: (o) => {
+      app.classList.toggle('garage-open', o);
+      if (o) {
+        garagePrev = { input: input.enabled, paused: loop.paused };
+        loop.paused = true; // simulação parada
+        input.enabled = false; // controles do carro bloqueados
+        audio.suspend(true);
+      } else {
+        loop.paused = garagePrev.paused;
+        input.enabled = garagePrev.input;
+        audio.suspend(garagePrev.paused);
+        r.setCamera(cam.camera);
+        r.resize();
+        cam.snap();
+      }
+    },
+    apply: async (id, st) => {
+      // troca/reconstrói o carro na mesma posição, sem recarregar a página
+      // carro assentado na pista: mantém posição e velocidade; capotado/no ar/fora de estrada íngreme: vai para a via mais próxima
+      const pos = vehicle.pos.clone(), f = vehicle.forward, lv = vehicle.body.linvel();
+      let yaw = Math.atan2(f.x, f.z);
+      let vel = { x: lv.x, y: 0, z: lv.z };
+      const hit = physics.ray(pos.x, pos.y + 2, pos.z, 0, -1, 0, 12, vehicle.body);
+      let groundY = hit ? pos.y + 2 - hit.distance : NaN;
+      if (!(vehicle.allGrounded && vehicle.up.y > 0.9) || !Number.isFinite(groundY)) {
+        const wr = open.nearestRoad(pos.x, pos.z);
+        open.prime(wr.x, wr.z, wr.x, wr.z);
+        pos.set(wr.x, wr.y, wr.z); groundY = wr.y; yaw = wr.yaw; vel = { x: 0, y: 0, z: 0 };
+      }
+      const b = await buildPlayer(id, st);
+      const mode = vehicle.mode, manual = vehicle.pt.manual, lights = vehicle.lightsOn;
+      r.scene.remove(rig.root);
+      look.dispose();
+      vehicle.dispose();
+      specId = id; setup = structuredClone(st);
+      spec = b.tuned; rig = b.nr; vehicle = b.nv; look = b.nl;
+      vehicle.mode = mode; vehicle.pt.manual = manual; vehicle.lightsOn = lights;
+      vehicle.spawn(pos.x, groundY + 1.0, pos.z, yaw);
+      vehicle.body.setLinvel(vel, true);
+      r.scene.add(rig.root);
+      fx.vehicle = vehicle;
+      lastShift = vehicle.pt.shifted;
+      settings.tuning.tcs = st.trans.tcs;
+      settings.tuning.esc = st.trans.esc;
+      void audio.setProfile(spec.engine.profile);
+      save.markDirty();
+      (window as unknown as { __pd: Record<string, unknown> }).__pd = { ...(window as unknown as { __pd: Record<string, unknown> }).__pd, vehicle, rig, spec, look, setup };
+    },
+  });
 
   function reposition() {
     // mundo aberto: volta para a estrada mais próxima (faixa da direita)
@@ -203,7 +288,8 @@ async function boot() {
     hud.toast('Veículo reposicionado na via');
   }
 
-  input.on('pause', () => setPaused(!paused));
+  input.on('pause', () => { if (garage.isOpen) garage.requestClose(); else setPaused(!paused); });
+  input.on('garage', () => { if (garage.isOpen) garage.requestClose(); else if (!paused) void garage.open(); });
   input.on('camera', () => {
     const i = ChaseCamera.MODES.indexOf(cam.mode);
     cam.mode = ChaseCamera.MODES[(i + 1) % ChaseCamera.MODES.length];
@@ -239,7 +325,7 @@ async function boot() {
   input.on('telemetry', () => { settings.showTelemetry = !settings.showTelemetry; hud.telemetry.classList.toggle('show', settings.showTelemetry); });
   hud.telemetry.classList.toggle('show', settings.showTelemetry);
   const testMode = new URLSearchParams(location.search).has('teste'); // testes automatizados: sem pausa automática
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { void save.flush(); if (!paused && !testMode) setPaused(true); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { void save.flush(); if (!paused && !testMode && !garage.isOpen) setPaused(true); } });
   window.addEventListener('pagehide', () => void save.flush());
 
   // ---------- simulação ----------
@@ -292,11 +378,11 @@ async function boot() {
   const rp = new THREE.Vector3(), rq = new THREE.Quaternion();
   let lampTimer = 0;
   const render = (alpha: number, frameDt: number) => {
+    if (garage.isOpen) { garage.frame(); return; }
     vehicle.renderTransform(alpha, rp, rq);
     rig.root.position.copy(rp);
     rig.root.quaternion.copy(rq);
-    const rest = spec.suspension.restLength;
-    vehicle.wheels.forEach((w, i) => rig.updateWheel(i, w.local.x, w.local.y - rest + w.compression, w.local.z, w.steer, w.spin));
+    vehicle.wheels.forEach((w, i) => rig.updateWheel(i, w.local.x, w.local.y - w.rest + w.compression, w.local.z, w.steer, w.spin));
     rig.setLights(vehicle.brake > 0.05 && vehicle.speedAbs > 0.1, vehicle.lightsOn, vehicle.gear === -1);
     if (blink !== 0) {
       blinkT += frameDt;
@@ -390,7 +476,7 @@ async function boot() {
   }, { once: true });
 
   // gancho de depuração/testes automatizados
-  (window as unknown as Record<string, unknown>).__pd = { open, worldLoadMs, fx, vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
+  (window as unknown as Record<string, unknown>).__pd = { open, worldLoadMs, fx, vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats, garage, store, look, setup, SPECS };
 }
 
 function creditsHtml(assets: Assets, used: number, engineMode: string) {

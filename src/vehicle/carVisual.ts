@@ -18,6 +18,8 @@ export class CarRig {
   width = 1.7;
   height = 1.5;
   temporary = false;
+  /** cambagem visual por roda (rad, rotação em Z; definida pela garagem) */
+  camberRad = [0, 0, 0, 0];
   private tailMat: THREE.MeshStandardMaterial;
   private headMat: THREE.MeshStandardMaterial;
   private reverseMat: THREE.MeshStandardMaterial;
@@ -48,6 +50,7 @@ export class CarRig {
     if (!w) return;
     w.steer.position.set(x, y, z);
     w.steer.rotation.y = steer;
+    w.steer.rotation.z = this.camberRad[i];
     w.spin.rotation.x = spin;
   }
 

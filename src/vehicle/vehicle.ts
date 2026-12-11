@@ -36,6 +36,9 @@ export interface WheelState {
   slideV: number; // velocidade de deslizamento do contato (m/s)
   sN: number; // deslizamento combinado normalizado (1 = pico de aderência)
   locked: boolean; // roda parada com o carro em movimento
+  rest: number; // curso livre da suspensão desta roda (m) — inclui ajuste de altura
+  camber: number; // rad (visual + efeito na aderência)
+  toe: number; // rad (+ = aponta para dentro)
 }
 
 const _q = new THREE.Quaternion();
@@ -123,6 +126,9 @@ export class Vehicle {
         grounded: false, compression: 0, prevCompression: 0, compVel: 0, load: 0, steer: 0, omega: 0, spin: 0,
         slipLat: 0, slipRatio: 0, skid: 0, absFactor: 1, fx: 0, fy: 0,
         vLong: 0, vLat: 0, wheelSpeed: 0, slideV: 0, sN: 0, locked: false,
+        rest: Math.max(0.16, spec.suspension.restLength + (front ? spec.suspension.restOffsetF ?? 0 : spec.suspension.restOffsetR ?? 0)),
+        camber: THREE.MathUtils.degToRad(front ? spec.suspension.camberF ?? 0 : spec.suspension.camberR ?? 0),
+        toe: THREE.MathUtils.degToRad(front ? spec.suspension.toeF ?? 0 : spec.suspension.toeR ?? 0),
         surface: SURFACES.asphalt, contact: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
       });
     }
@@ -263,6 +269,9 @@ export class Vehicle {
       this.wheels[0].steer = Math.sign(delta) * (delta > 0 ? inner : outer);
       this.wheels[1].steer = Math.sign(delta) * (delta > 0 ? outer : inner);
     } else this.wheels[0].steer = this.wheels[1].steer = 0;
+    this.wheels[2].steer = this.wheels[3].steer = 0;
+    // convergência (toe): roda esquerda aponta para a direita (−) e vice-versa quando positiva
+    for (const wh of this.wheels) if (wh.toe) wh.steer += wh.left ? -wh.toe : wh.toe;
 
     // ---------- ESC (frenagem seletiva) ----------
     const escK = Math.min(1, T.esc * M.escMul);
@@ -299,12 +308,12 @@ export class Vehicle {
 
     // ---------- suspensão ----------
     const sus = s.suspension;
-    const maxLen = sus.restLength + this.radius;
     const springMul = T.springMul * M.springMul;
     const dampMul = T.damperMul * M.damperMul;
     let bump = 0;
     for (const wh of this.wheels) {
       _mount.copy(wh.local).applyQuaternion(_q).add(this.pos);
+      const maxLen = wh.rest + this.radius;
       const hit = this.physics.ray(_mount.x, _mount.y, _mount.z, -_up.x, -_up.y, -_up.z, maxLen + 0.05, this.body);
       wh.prevCompression = wh.compression;
       if (hit && hit.distance <= maxLen) {
@@ -312,7 +321,7 @@ export class Vehicle {
         const src = this.physics.surfaceOf.get(hit.colliderHandle) ?? 'map';
         wh.surface = SURFACES[src === 'map' ? this.surfaceAt(wh.contact.x, wh.contact.z) : src];
         const bn = bumpNoise(wh.contact.x, wh.contact.z, wh.surface.bumpFreq) * wh.surface.bump;
-        wh.compression = THREE.MathUtils.clamp(maxLen - hit.distance + bn, 0, sus.restLength);
+        wh.compression = THREE.MathUtils.clamp(maxLen - hit.distance + bn, 0, wh.rest);
         wh.grounded = true;
         wh.normal.set(hit.normal.x, hit.normal.y, hit.normal.z);
       } else {
@@ -323,7 +332,7 @@ export class Vehicle {
       wh.compVel = (wh.compression - wh.prevCompression) / dt;
       const c = (wh.compVel > 0 ? (wh.front ? sus.bumpF : sus.bumpR) : (wh.front ? sus.reboundF : sus.reboundR)) * dampMul;
       let f = k * wh.compression + c * wh.compVel;
-      const stop = sus.restLength * 0.85;
+      const stop = wh.rest * 0.85;
       if (wh.compression > stop) f += 220000 * (wh.compression - stop);
       wh.load = wh.grounded ? Math.max(0, f) : 0;
       if (wh.grounded) bump = Math.max(bump, Math.abs(wh.compVel));
@@ -344,6 +353,19 @@ export class Vehicle {
     const absOn = T.abs > 0.5;
     let spinAcc = 0, spinN = 0, fxSum = 0, absAny = 0;
     const r = this.radius;
+    // diferencial autoblocante: transfere torque da roda que gira mais para a que gira menos (por eixo)
+    const lsdT = [0, 0, 0, 0];
+    const lsd = s.transmission.lsd ?? 0;
+    if (lsd > 0) {
+      for (const [l, rr] of [[0, 1], [2, 3]] as const) {
+        const wl = this.wheels[l], wr = this.wheels[rr];
+        if (wl.driveShare <= 0) continue;
+        const axleT = Math.abs(driveTorque) * (wl.driveShare + wr.driveShare);
+        const cap = (60 + axleT * 0.9) * lsd;
+        const t = THREE.MathUtils.clamp((wl.omega - wr.omega) * 900 * lsd, -cap, cap);
+        lsdT[l] -= t; lsdT[rr] += t;
+      }
+    }
     for (let i = 0; i < 4; i++) {
       const wh = this.wheels[i];
       _mount.copy(wh.local).applyQuaternion(_q).add(this.pos);
@@ -352,7 +374,7 @@ export class Vehicle {
         this.body.applyImpulseAtPoint(_imp, _mount, true);
       }
       const I = s.wheelInertia + pt.reflectedInertia * wh.driveShare;
-      const Td = driveTorque * wh.driveShare;
+      const Td = driveTorque * wh.driveShare + lsdT[i];
       const locked = cmd.handbrake && !wh.front;
       let Tb = (brakeT * (wh.front ? s.brakes.frontBias : 1 - s.brakes.frontBias)) / 2 * (absOn ? wh.absFactor : 1) + escBrake[i] * r;
       if (locked) Tb += s.brakes.handbrake * r * 4;
@@ -377,14 +399,19 @@ export class Vehicle {
       const surf = wh.surface;
       // leve viés de aderência no eixo traseiro: carro de rua estável (sai de frente antes de rodar)
       const mu = s.tire.mu * surf.grip * T.gripMul * (wh.front ? 1 : 1.07);
+      // cambagem negativa moderada ajuda a aderência lateral; em excesso, piora; reduz um pouco a longitudinal
+      const cam = Math.abs(THREE.MathUtils.radToDeg(wh.camber));
+      const kyC = (s.tire.ky ?? 1) * (1 + 0.025 * Math.min(cam, 3) - 0.05 * Math.max(0, cam - 3));
+      const kxC = (s.tire.kx ?? 1) * (1 - 0.012 * cam);
+      const slideG = Math.min(0.98, surf.slideGrip * (s.tire.slide ?? 1));
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), s.tire.lowSpeedRef));
       const vden = Math.max(Math.abs(vLong), 1.5);
 
       // integração implícita da rotação (rigidez secante do pneu): estável em qualquer passo
       const k0 = (wh.omega * r - vLong) / vden;
-      tireForce(wh.load, mu, fz0, s.tire.loadSensitivity, k0, alpha, kPeak, peak, surf.slideGrip, _tire);
-      const cLin = (2 * _tire.fmax) / kPeak;
-      const C = Math.abs(k0) > 1e-3 ? THREE.MathUtils.clamp(_tire.fx / k0, cLin * 0.02, cLin) : cLin;
+      tireForce(wh.load, mu, fz0, s.tire.loadSensitivity, k0, alpha, kPeak, peak, slideG, _tire);
+      const cLin = (2 * _tire.fmax * kxC) / kPeak;
+      const C = Math.abs(k0) > 1e-3 ? THREE.MathUtils.clamp((_tire.fx * kxC) / k0, cLin * 0.02, cLin) : cLin;
       const numer = (I * wh.omega) / dt + Td + (r * C * vLong) / vden;
       const denom = I / dt + (r * r * C) / vden;
       let om = numer / denom;
@@ -395,9 +422,9 @@ export class Vehicle {
       }
       wh.omega = om;
       const kappa = (om * r - vLong) / vden;
-      tireForce(wh.load, mu, fz0, s.tire.loadSensitivity, kappa, alpha, kPeak, peak, surf.slideGrip, _tire);
-      let Fx = _tire.fx;
-      const Fy = _tire.fy;
+      tireForce(wh.load, mu, fz0, s.tire.loadSensitivity, kappa, alpha, kPeak, peak, slideG, _tire);
+      let Fx = _tire.fx * kxC;
+      const Fy = _tire.fy * kyC;
       if (om === 0 && Math.abs(vLong) < 0.6) Fx = THREE.MathUtils.clamp((-vLong * mEff) / dt, -_tire.fmax, _tire.fmax);
       Fx += -surf.rolling * wh.load * Math.tanh(vLong * 2);
       if (absOn && this.brake > 0.05 && !locked && Math.abs(vLong) > 2.5) {
@@ -436,6 +463,11 @@ export class Vehicle {
       this.body.applyImpulse(_imp, true);
     }
     this.flipped = _up.y < 0.35 ? this.flipped + dt : 0;
+  }
+
+  /** Remove o corpo físico (troca de veículo na garagem). */
+  dispose() {
+    if (this.body) { this.physics.world.removeRigidBody(this.body); this.colliderHandles.clear(); }
   }
 
   renderTransform(alpha: number, outPos: THREE.Vector3, outQuat: THREE.Quaternion) {

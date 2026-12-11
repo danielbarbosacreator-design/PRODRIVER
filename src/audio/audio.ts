@@ -75,6 +75,7 @@ export class AudioEngine {
     this.engineBus.gain.value = 0;
     this.engineBus.connect(this.engineLP).connect(this.master);
 
+    this.profile = profile;
     const loaded = await this.loadSamples(profile).catch((e) => { console.warn('[áudio] amostras', e); return false; });
     if (!loaded) this.buildSynth();
     this.skid = this.noiseLayer('bandpass', 1100, 1.1);
@@ -136,6 +137,28 @@ export class AudioEngine {
     src.connect(f).connect(g).connect(dest ?? this.master);
     src.start(0, Math.random() * 1.5);
     return { f, g };
+  }
+
+  private profile = '';
+  /** Troca o perfil de motor (garagem): descarta as vozes atuais e carrega gravações do perfil ou o sintetizador. */
+  async setProfile(profile: string) {
+    const c = this.ctx;
+    if (!c || profile === this.profile) { this.profile = profile; return; }
+    this.profile = profile;
+    const old = this.engineBus, oldOn = this.on, oldOff = this.off, oldOsc = this.osc;
+    old.gain.setTargetAtTime(0, c.currentTime, 0.05);
+    setTimeout(() => {
+      for (const v of new Set([...oldOn, ...oldOff])) { try { v.src.stop(); } catch { /* já parada */ } }
+      for (const o of oldOsc) { try { o.stop(); } catch { /* já parado */ } }
+      old.disconnect();
+    }, 400);
+    this.engineBus = c.createGain();
+    this.engineBus.gain.value = 0;
+    this.engineBus.connect(this.engineLP);
+    this.on = []; this.off = []; this.osc = []; this.oscGain = [];
+    this.engineMode = 'desligado';
+    const loaded = await this.loadSamples(profile).catch(() => false);
+    if (!loaded) this.buildSynth();
   }
 
   private async loadSamples(profile: string): Promise<boolean> {

@@ -124,7 +124,7 @@ export class Hud {
 
     this.toastBox = el('div', 'toasts');
     this.root.appendChild(this.toastBox);
-    this.hint = el('div', 'hint', `<b>W</b> acelerar · <b>S</b> frear/ré · <b>A D</b> direção · <b>Espaço</b> freio de mão · <b>C</b> câmera · <b>L</b> faróis · <b>Q E</b> setas · <b>H</b> buzina · <b>M</b> mapa · <b>R</b> reposicionar · <b>Esc</b> pausa · <b>F3</b> telemetria`);
+    this.hint = el('div', 'hint', `<b>W</b> acelerar · <b>S</b> frear/ré · <b>A D</b> direção · <b>Espaço</b> freio de mão · <b>C</b> câmera · <b>L</b> faróis · <b>Q E</b> setas · <b>H</b> buzina · <b>M</b> mapa · <b>B</b> garagem · <b>R</b> reposicionar · <b>Esc</b> pausa · <b>F3</b> telemetria`);
     this.root.appendChild(this.hint);
     setTimeout(() => this.hint.classList.add('fade'), 14000);
     this.flip = el('div', 'flip', 'Veículo capotado — pressione <b>R</b> para reposicionar');

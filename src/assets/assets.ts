@@ -51,7 +51,7 @@ export class Assets {
     const key = `${kit}/${name}`;
     if (!this.modelCache.has(key)) {
       const p = this.has(kit, name)
-        ? this.gltf.loadAsync(`assets/kenney/${kit}/${name}.glb`).then((g) => {
+        ? this.gltf.loadAsync(this.remapped(`assets/kenney/${kit}/${name}.glb`)).then((g) => {
             g.scene.traverse((o) => {
               const m = o as THREE.Mesh;
               if (m.isMesh) {
@@ -72,6 +72,8 @@ export class Assets {
     }
     return this.modelCache.get(key)!;
   }
+
+  remapped(p: string) { return this.manifest?.remap?.[p] ?? p; }
 
   /** GLB fora dos kits (ex.: carros convertidos em public/assets/cars). */
   url(original: string): Promise<THREE.Group | null> {

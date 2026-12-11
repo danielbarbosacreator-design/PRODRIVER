@@ -22,7 +22,7 @@ const KENNEY = [
   { slug: 'city-kit-suburban', use: 'casas, cercas, árvores' },
   { slug: 'city-kit-commercial', use: 'prédios comerciais' },
   { slug: 'city-kit-industrial', use: 'galpões e indústria' },
-  { slug: 'car-kit', use: 'carro inicial (temporário) e trânsito' },
+  { slug: 'car-kit', use: 'veículos jogáveis, rodas da garagem e trânsito' },
   { slug: 'nature-kit', use: 'palmeiras, árvores, arbustos e pedras' },
 ];
 
@@ -244,7 +244,15 @@ function credits() {
 
 await mkdir(OUT, { recursive: true });
 for (const k of KENNEY) {
-  try { await fetchKenney(k); } catch (e) { manifest.failures.push(`kenney ${k.slug}: ${e.message}`); console.warn(`✗ ${k.slug}: ${e.message}`); }
+  try { await fetchKenney(k); } catch (e) {
+    // sem acesso ao kenney.nl: mantém o pacote que já estiver em public/assets/kenney/<slug> (ex.: car-kit)
+    const dest = path.join(OUT, 'kenney', k.slug);
+    const files = existsSync(dest) ? (await listFiles(dest)).filter((f) => f.endsWith('.glb')) : [];
+    if (files.length) {
+      manifest.kenney[k.slug] = { source: `https://kenney.nl/assets/${k.slug}`, author: 'Kenney (www.kenney.nl)', license: 'CC0 1.0 Universal', use: k.use, path: `assets/kenney/${k.slug}/`, models: files.map((f) => f.replace(/\\/g, '/')) };
+      console.log(`✓ Kenney ${k.slug}: ${files.length} modelos já presentes (mantidos)`);
+    } else { manifest.failures.push(`kenney ${k.slug}: ${e.message}`); console.warn(`✗ ${k.slug}: ${e.message}`); }
+  }
 }
 try { await fetchTextures(); } catch (e) { manifest.failures.push(`texturas: ${e.message}`); console.warn(`✗ texturas: ${e.message}`); }
 try { await fetchCharacters(); } catch (e) { manifest.failures.push(`personagem: ${e.message}`); console.warn(`✗ personagem: ${e.message}`); }

@@ -110,7 +110,7 @@ export class Menu {
       const msg = el('p', 'note');
       b.append(msg);
     } else if (i === 4) {
-      b.append(el('div', 'keys', [['W / ↑', 'Acelerar'], ['S / ↓', 'Frear e marcha a ré'], ['A D / ← →', 'Direção progressiva'], ['Espaço', 'Freio de mão'], ['C', 'Alternar câmera'], ['L', 'Faróis'], ['H', 'Buzina'], ['M', 'Mapa'], ['Q / E', 'Seta esquerda / direita'], ['Shift / Control', 'Subir / reduzir marcha'], ['Command / T', 'Câmbio automático ↔ manual'], ['G', 'Modo Comfort / Sport / Race'], ['P', 'Celular (em breve)'], ['R', 'Reposicionar'], ['Esc', 'Pausa'], ['F3', 'Telemetria']].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
+      b.append(el('div', 'keys', [['W / ↑', 'Acelerar'], ['S / ↓', 'Frear e marcha a ré'], ['A D / ← →', 'Direção progressiva'], ['Espaço', 'Freio de mão'], ['C', 'Alternar câmera'], ['L', 'Faróis'], ['H', 'Buzina'], ['M', 'Mapa'], ['Q / E', 'Seta esquerda / direita'], ['Shift / Control', 'Subir / reduzir marcha'], ['Command / T', 'Câmbio automático ↔ manual'], ['G', 'Modo Comfort / Sport / Race'], ['B', 'Garagem (veículos, visual e preparação)'], ['P', 'Celular (em breve)'], ['R', 'Reposicionar'], ['Esc', 'Pausa'], ['F3', 'Telemetria']].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
       b.append(el('p', 'note', 'Gamepad: analógico esquerdo (direção), RT/LT (acelerador/freio), A (freio de mão). Volante: arquitetura preparada, não implementado.'));
     } else {
       b.append(el('div', 'credits', this.hooks.credits()));

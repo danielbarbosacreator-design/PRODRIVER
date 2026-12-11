@@ -31,8 +31,15 @@ export interface VehicleSpec {
     bumpF: number; bumpR: number; reboundF: number; reboundR: number;
     arbF: number; arbR: number;
     rollCenterF: number; rollCenterR: number;
+    /** preparação (opcionais): altura (m, + = mais alto), cambagem e convergência (graus) por eixo */
+    restOffsetF?: number; restOffsetR?: number;
+    camberF?: number; camberR?: number; toeF?: number; toeR?: number;
   };
-  tire: { mu: number; peakSlipDeg: number; peakSlipRatio: number; lowSpeedRef: number; loadSensitivity: number };
+  tire: {
+    mu: number; peakSlipDeg: number; peakSlipRatio: number; lowSpeedRef: number; loadSensitivity: number;
+    /** tipo de pneu (opcional): multiplicadores de aderência longitudinal/lateral e do atrito em deslizamento */
+    kx?: number; ky?: number; slide?: number; label?: string;
+  };
   engine: {
     profile: '4cil' | '3cil' | '5cil-turbo' | '6cil' | 'v6' | 'v8' | 'v10' | 'v12';
     cylinders: number;
@@ -46,6 +53,7 @@ export interface VehicleSpec {
     drive: DriveType; gears: number[]; reverse: number; final: number; efficiency: number; shiftTime: number;
     frontSplit?: number; // AWD: fração do torque no eixo dianteiro
     stallRpm: number; // conversor de torque / embreagem na arrancada
+    lsd?: number; // diferencial autoblocante (0 = aberto … 1 = bem travado)
   };
   brakes: { maxForce: number; frontBias: number; handbrake: number };
   aero: { cdA: number };

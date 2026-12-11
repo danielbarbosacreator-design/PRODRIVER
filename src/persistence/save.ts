@@ -19,6 +19,8 @@ export interface SaveData {
   progression: { level: number; xp: number; distanceKm: number; driverRating: number; trips: number; earningsTotal: number };
   safePosition: { x: number; y: number; z: number; yaw: number } | null;
   settings: GameSettings;
+  /** garagem: veículo ativo e preparações por veículo (opcional — saves antigos não têm) */
+  garageData?: import('../garage/store').GarageData;
 }
 
 function newPlate() {

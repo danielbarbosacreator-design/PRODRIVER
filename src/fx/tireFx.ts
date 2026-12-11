@@ -310,7 +310,7 @@ export class TireFx {
     drift: 0, driftLevel: 0, brakeSkid: 0, spin: 0, abs: 0, squeal: 0, lock: 0, spinAudio: 0, wet: 0, offroad: 0, offroadKind: null, recovery: 0,
   };
 
-  constructor(private vehicle: Vehicle, private tireHalfWidth = 0.14) {
+  constructor(public vehicle: Vehicle, private tireHalfWidth = 0.14) {
     const tex = puffTexture();
     this.soft = new Particles(1400, false, tex);
     this.debris = new Particles(700, true, tex);
