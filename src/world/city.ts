@@ -439,5 +439,5 @@ export async function buildCity(assets: Assets, physics: Physics, mats: Material
     lamps.computeBoundingSphere();
     group.add(lamps);
   }
-  return { group, signals, lamps, atlas, plates: new SignAtlas(1024), stats: { ...B.stats(), colliders }, kenneyUsed };
+  return { group, signals, lamps, atlas, plates: new SignAtlas(2048), stats: { ...B.stats(), colliders }, kenneyUsed };
 }

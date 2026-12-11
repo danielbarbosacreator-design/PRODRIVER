@@ -30,7 +30,13 @@ export class SignAtlas {
     // prateleiras (first-fit): reaproveita linhas de altura compatível
     let shelf = this.shelves.find((sh) => sh.h >= h && sh.h <= h * 2 && sh.x + w <= this.size);
     if (!shelf) {
-      if (this.nextY + h > this.size) throw new Error('Atlas de placas cheio');
+      if (this.nextY + h > this.size) {
+        // sem espaço: reaproveita um item já desenhado em vez de interromper o carregamento
+        console.warn('[atlas] cheio, reaproveitando item existente:', key);
+        const any = this.cache.values().next().value;
+        if (any) return any;
+        throw new Error('Atlas de placas cheio');
+      }
       shelf = { y: this.nextY, h, x: 0 };
       this.shelves.push(shelf);
       this.nextY += h + pad;
