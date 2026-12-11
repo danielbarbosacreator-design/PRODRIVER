@@ -29,6 +29,13 @@ export interface WheelState {
   surface: Surface;
   contact: THREE.Vector3;
   normal: THREE.Vector3;
+  // telemetria do contato (efeitos de pneu: fumaça, marcas, áudio)
+  vLong: number; // m/s no referencial do pneu
+  vLat: number;
+  wheelSpeed: number; // ω·r (m/s)
+  slideV: number; // velocidade de deslizamento do contato (m/s)
+  sN: number; // deslizamento combinado normalizado (1 = pico de aderência)
+  locked: boolean; // roda parada com o carro em movimento
 }
 
 const _q = new THREE.Quaternion();
@@ -66,6 +73,8 @@ export class Vehicle {
   escActive = 0;
   tcsActive = 0;
   absActive = 0;
+  /** ângulo de deriva da carroceria (rad): + = deslizando para a direita do carro */
+  beta = 0;
   lateralG = 0;
   longG = 0;
   flipped = 0;
@@ -82,6 +91,7 @@ export class Vehicle {
   up = new THREE.Vector3(0, 1, 0);
   forward = new THREE.Vector3(0, 0, 1);
   velocity = new THREE.Vector3();
+  angularVelocity = new THREE.Vector3();
   yawRate = 0;
 
   get gear() { return this.pt.gear; }
@@ -112,6 +122,7 @@ export class Vehicle {
         front, left, driveShare: (front ? fs : 1 - fs) / 2,
         grounded: false, compression: 0, prevCompression: 0, compVel: 0, load: 0, steer: 0, omega: 0, spin: 0,
         slipLat: 0, slipRatio: 0, skid: 0, absFactor: 1, fx: 0, fy: 0,
+        vLong: 0, vLat: 0, wheelSpeed: 0, slideV: 0, sN: 0, locked: false,
         surface: SURFACES.asphalt, contact: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
       });
     }
@@ -182,6 +193,7 @@ export class Vehicle {
     const av = this.body.angvel();
     _v.set(lv.x, lv.y, lv.z);
     _w.set(av.x, av.y, av.z);
+    this.angularVelocity.copy(_w);
     const vLongBody = _v.dot(_fwd);
     const vLatBody = _v.dot(_right);
     this.speed = vLongBody;
@@ -234,6 +246,7 @@ export class Vehicle {
       delta = THREE.MathUtils.lerp(delta, THREE.MathUtils.clamp(delta, -lim - betaF, lim - betaF), k);
     }
     const betaBody = Math.atan2(vLatBody, Math.max(Math.abs(vLongBody), 1));
+    this.beta = Math.hypot(vLongBody, vLatBody) > 2 ? Math.atan2(vLatBody, Math.abs(vLongBody)) : 0;
     if (T.countersteer > 0 && v > 5 && vLongBody > 0 && !cmd.handbrake && Math.abs(betaBody) > 0.09) {
       const k = T.countersteer * M.assistMul * THREE.MathUtils.clamp((Math.abs(betaBody) - 0.09) * 4, 0, 1);
       delta = THREE.MathUtils.lerp(delta, THREE.MathUtils.clamp(-betaF, -maxLock, maxLock), Math.min(1, k) * 0.6);
@@ -345,6 +358,7 @@ export class Vehicle {
         if (Tb > 0 && Math.sign(om) !== Math.sign(wh.omega)) om = 0;
         wh.omega = om * 0.999;
         wh.skid = 0; wh.slipLat = 0; wh.slipRatio = 0; wh.fx = wh.fy = 0;
+        wh.slideV = 0; wh.sN = 0; wh.locked = false; wh.wheelSpeed = wh.omega * r;
         wh.spin += wh.omega * dt;
         continue;
       }
@@ -390,6 +404,11 @@ export class Vehicle {
       wh.fx = Fx; wh.fy = Fy;
       wh.slipLat = alpha;
       wh.slipRatio = kappa;
+      wh.vLong = vLong; wh.vLat = vLat;
+      wh.wheelSpeed = om * r;
+      wh.slideV = Math.hypot(om * r - vLong, vLat);
+      wh.sN = _tire.s;
+      wh.locked = om === 0 && Math.abs(vLong) > 0.8;
       wh.skid = THREE.MathUtils.clamp((_tire.s - 0.9) * 0.9, 0, 1) * THREE.MathUtils.clamp(Math.hypot(vLong, vLat) / 3, 0, 1);
       if (wh.driveShare > 0) { spinAcc += Math.max(0, kappa * Math.sign(vLong || 1)); spinN++; }
       fxSum += Fx;

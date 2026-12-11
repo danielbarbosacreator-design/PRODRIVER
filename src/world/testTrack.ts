@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, GROUP_STATIC, type Physics } from '../physics/physics';
 import type { Materials } from './materials';
 import type { SignAtlas } from './signs';
+import type { SurfaceId } from '../physics/surfaces';
 
 /**
  * Pista de testes compacta (dentro do mapa atual, faixa oeste plana): reta de aceleração/frenagem,
@@ -10,6 +11,25 @@ import type { SignAtlas } from './signs';
  */
 export const TRACK = { x0: -220, x1: -178, z0: -150, z1: 150 };
 export const TRACK_SPAWN = { x: -188, z: 140, yaw: Math.PI }; // aponta para o norte (−Z)
+
+/**
+ * Zonas de superfície da pista (testes de efeitos de pneu): caixa de grama/terra/cascalho na
+ * metade oeste e uma área de asfalto molhado (inclui o círculo de derrapagem) no extremo sul.
+ */
+export const TRACK_ZONES: { id: SurfaceId; x0: number; x1: number; z0: number; z1: number }[] = [
+  { id: 'grass', x0: -220, x1: -199, z0: -82, z1: -72 },
+  { id: 'dirt', x0: -220, x1: -199, z0: -92, z1: -82 },
+  { id: 'gravel', x0: -220, x1: -199, z0: -102, z1: -92 },
+  { id: 'wet', x0: -220, x1: -178, z0: -150, z1: -105 },
+];
+
+/** Superfície dentro da pista de testes (null = fora da pista). */
+export function trackSurfaceAt(x: number, z: number): SurfaceId | null {
+  const T = TRACK;
+  if (x < T.x0 || x > T.x1 || z < T.z0 || z > T.z1) return null;
+  for (const zn of TRACK_ZONES) if (x >= zn.x0 && x <= zn.x1 && z >= zn.z0 && z <= zn.z1) return zn.id;
+  return 'asphalt';
+}
 
 export interface Cone { body: RAPIER.RigidBody; mesh: THREE.Object3D }
 
@@ -56,7 +76,34 @@ export function buildTestTrack(physics: Physics, mats: Materials, atlas: SignAtl
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d);
   pad.receiveShadow = true;
   group.add(pad);
-  physics.box(cx, -0.5, cz, w / 2, 0.5, d / 2, 0, 'asphalt');
+  physics.box(cx, -0.5, cz, w / 2, 0.5, d / 2, 0, 'map'); // superfície por posição (trackSurfaceAt)
+
+  // zonas: grama, terra, cascalho e asfalto molhado (visual coerente com a física)
+  const wetMat = mats.asphalt.clone();
+  wetMat.color.multiplyScalar(0.55);
+  wetMat.roughness = 0.22;
+  wetMat.envMapIntensity = 1.3;
+  const puddleMat = new THREE.MeshStandardMaterial({ color: 0x1a1d21, roughness: 0.03, metalness: 0.0, envMapIntensity: 1.6, transparent: true, opacity: 0.85 });
+  for (const zn of TRACK_ZONES) {
+    const zw = zn.x1 - zn.x0, zd = zn.z1 - zn.z0;
+    const m = zn.id === 'wet' ? wetMat : zn.id === 'grass' ? mats.grass : zn.id === 'dirt' ? mats.dirt : mats.gravel;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(zw, zd), m);
+    p.rotation.x = -Math.PI / 2;
+    p.position.set((zn.x0 + zn.x1) / 2, 0.005, (zn.z0 + zn.z1) / 2);
+    const u = p.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * zw, u.getY(i) * zd);
+    p.receiveShadow = true;
+    group.add(p);
+  }
+  // poças (só visual; a aderência da zona molhada inteira já é reduzida)
+  const puddles: [number, number, number, number][] = [[-185, -112, 3.2, 1.6], [-193, -128, 2.4, 1.2], [-210, -138, 3.6, 1.8], [-203, -110, 2.0, 1.0], [-186, -142, 2.8, 1.3]];
+  for (const [px, pz, rx, rz] of puddles) {
+    const pd = new THREE.Mesh(new THREE.CircleGeometry(1, 40), puddleMat);
+    pd.rotation.x = -Math.PI / 2;
+    pd.scale.set(rx, rz, 1);
+    pd.position.set(px, 0.008, pz);
+    group.add(pd);
+  }
 
   // pintura: bordas, linha de largada, marcas de frenagem a cada 10 m, círculo de derrapagem, vagas
   const white = mats.markingWhite, yellow = mats.markingYellow;

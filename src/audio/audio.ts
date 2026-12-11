@@ -9,6 +9,8 @@ export interface AudioState {
   rpm: number; redline: number; idle: number; throttle: number; load: number; limiter: boolean;
   cylinders: number; speed: number; skid: number; surface: 'road' | 'grass' | 'dirt' | 'gravel'; grounded: boolean;
   boost: number; turbo: boolean; bump: number; engineVolume: number;
+  /** pneus (TireFx, a partir da física): cantando, travando, patinando, ABS, spray, fora de estrada, retomada */
+  tire?: { squeal: number; lock: number; spin: number; abs: number; wet: number; offroad: number; offroadKind: 'grass' | 'dirt' | 'gravel' | null; recovery: number };
 }
 
 interface SampleDef { file: string; rpm: number; load: 'on' | 'off' }
@@ -31,7 +33,15 @@ export class AudioEngine {
   private on: Voice[] = [];
   private off: Voice[] = [];
   // camadas
-  private skid!: { f: BiquadFilterNode; g: GainNode };
+  private skid!: { f: BiquadFilterNode; g: GainNode }; // travamento (raspado largo)
+  private squealA!: { f: BiquadFilterNode; g: GainNode }; // pneu cantando (banda estreita)
+  private squealB!: { f: BiquadFilterNode; g: GainNode }; // harmônico
+  private spinChirp!: { f: BiquadFilterNode; g: GainNode }; // patinada
+  private spray!: { f: BiquadFilterNode; g: GainNode }; // água
+  private swish!: { f: BiquadFilterNode; g: GainNode }; // grama
+  private absBus: GainNode | null = null;
+  private absDepth: GainNode | null = null;
+  private tTime = 0;
   private rumble!: { f: BiquadFilterNode; g: GainNode };
   private gravel!: { f: BiquadFilterNode; g: GainNode };
   private wind!: { f: BiquadFilterNode; g: GainNode };
@@ -67,7 +77,29 @@ export class AudioEngine {
 
     const loaded = await this.loadSamples(profile).catch((e) => { console.warn('[áudio] amostras', e); return false; });
     if (!loaded) this.buildSynth();
-    this.skid = this.noiseLayer('bandpass', 1300, 2.5);
+    this.skid = this.noiseLayer('bandpass', 1100, 1.1);
+    this.squealA = this.noiseLayer('bandpass', 1150, 14);
+    this.squealB = this.noiseLayer('bandpass', 2350, 11);
+    this.spinChirp = this.noiseLayer('bandpass', 1900, 9);
+    this.spray = this.noiseLayer('highpass', 3200, 0.7);
+    this.swish = this.noiseLayer('bandpass', 2400, 0.9);
+    // ABS: ronco grave pulsando ~14 Hz (modulação de ganho por LFO quadrado)
+    {
+      const bus = c.createGain();
+      bus.gain.value = 0;
+      const lp = this.noiseLayer('lowpass', 160, 0.9, bus);
+      lp.g.gain.value = 1;
+      const lfo = c.createOscillator();
+      lfo.type = 'square';
+      lfo.frequency.value = 14;
+      const depth = c.createGain();
+      depth.gain.value = 0;
+      lfo.connect(depth).connect(bus.gain);
+      lfo.start();
+      bus.connect(this.master);
+      this.absBus = bus;
+      this.absDepth = depth;
+    }
     this.rumble = this.noiseLayer('lowpass', 220, 0.8);
     this.gravel = this.noiseLayer('highpass', 2600, 0.7);
     this.wind = this.noiseLayer('lowpass', 500, 0.5);
@@ -225,15 +257,61 @@ export class AudioEngine {
 
     const sp = Math.abs(s.speed);
     const road = s.surface === 'road';
-    this.skid.g.gain.setTargetAtTime(s.grounded && road ? Math.pow(s.skid, 1.4) * 0.38 : 0, t, 0.04);
-    this.skid.f.frequency.setTargetAtTime(900 + s.skid * 700, t, 0.05);
+    this.tTime += dt;
+    const ti = s.tire;
+    if (ti) {
+      // pneu cantando: duas bandas estreitas com leve oscilação de altura (soa tonal, não chiado)
+      const sq = s.grounded ? Math.pow(ti.squeal, 1.3) : 0;
+      const wob = Math.sin(this.tTime * 9.3) * 35 + Math.sin(this.tTime * 23.1) * 18;
+      this.squealA.g.gain.setTargetAtTime(sq * 0.55, t, 0.05);
+      this.squealA.f.frequency.setTargetAtTime(980 + ti.squeal * 420 + Math.min(sp, 40) * 3 + wob, t, 0.03);
+      this.squealB.g.gain.setTargetAtTime(sq * 0.22, t, 0.05);
+      this.squealB.f.frequency.setTargetAtTime(2150 + ti.squeal * 600 + wob * 2, t, 0.03);
+      // travamento: raspado largo e áspero, proporcional à velocidade de deslizamento
+      const lk = s.grounded ? ti.lock * Math.min(1, sp / 12) : 0;
+      this.skid.g.gain.setTargetAtTime(Math.pow(lk, 1.2) * (road ? 0.5 : 0.15), t, 0.03);
+      this.skid.f.frequency.setTargetAtTime(800 + lk * 700, t, 0.05);
+      // patinada: chiado agudo
+      this.spinChirp.g.gain.setTargetAtTime(s.grounded && road ? Math.pow(ti.spin, 1.2) * 0.38 : 0, t, 0.04);
+      this.spinChirp.f.frequency.setTargetAtTime(1700 + ti.spin * 700 + wob, t, 0.03);
+      // ABS pulsando
+      if (this.absBus && this.absDepth) {
+        const a = ti.abs > 0 && s.grounded ? 0.16 : 0;
+        this.absBus.gain.setTargetAtTime(a, t, 0.02);
+        this.absDepth.gain.setTargetAtTime(a, t, 0.02);
+      }
+      // água, grama, terra/cascalho
+      this.spray.g.gain.setTargetAtTime(s.grounded ? ti.wet * 0.2 : 0, t, 0.06);
+      this.swish.g.gain.setTargetAtTime(s.grounded && ti.offroadKind === 'grass' ? ti.offroad * 0.22 : 0, t, 0.05);
+      if (ti.recovery > 0) this.chirp(Math.min(1, ti.recovery));
+    }
     const rough = road ? 0.012 : s.surface === 'grass' ? 0.12 : s.surface === 'dirt' ? 0.16 : 0.1;
     this.rumble.g.gain.setTargetAtTime(s.grounded ? Math.min(0.35, sp * rough * 0.12) : 0, t, 0.08);
-    this.gravel.g.gain.setTargetAtTime(s.grounded && (s.surface === 'gravel' || s.surface === 'dirt') ? Math.min(0.12, sp * 0.008) * (s.surface === 'gravel' ? 1 : 0.5) : 0, t, 0.08);
+    const offSlide = ti && (ti.offroadKind === 'gravel' || ti.offroadKind === 'dirt') ? ti.offroad * 0.22 : 0;
+    this.gravel.g.gain.setTargetAtTime(s.grounded && (s.surface === 'gravel' || s.surface === 'dirt') ? Math.min(0.12, sp * 0.008) * (s.surface === 'gravel' ? 1 : 0.5) + offSlide : 0, t, 0.06);
     this.wind.g.gain.setTargetAtTime(Math.min(0.3, Math.pow(sp / 45, 2) * 0.3), t, 0.1);
     this.wind.f.frequency.setTargetAtTime(300 + sp * 14, t, 0.1);
     // lombadas / meio-fio: batida da suspensão
     if (s.bump > 0.7 && this.bumpCool <= 0) { this.thump(Math.min(1, (s.bump - 0.7) / 2.5)); this.bumpCool = 0.18; }
+  }
+
+  /** Retomada de aderência: "chirp" curto descendo de tom. */
+  private chirp(level: number) {
+    const c = this.ctx;
+    if (!c) return;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 12;
+    f.frequency.setValueAtTime(1900, c.currentTime);
+    f.frequency.exponentialRampToValueAtTime(1100, c.currentTime + 0.16);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.5 * level, c.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.18);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(0, Math.random());
+    src.stop(c.currentTime + 0.25);
   }
 
   shift() {

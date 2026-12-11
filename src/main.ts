@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY, PHYSICS_HZ, DRIVE_MODES, type DriveMode, type GameSettings } from './core/config';
-import { buildTestTrack, cityBumps, TRACK_SPAWN } from './world/testTrack';
+import { buildTestTrack, cityBumps, TRACK_SPAWN, trackSurfaceAt } from './world/testTrack';
+import { TireFx, DRIFT_LABEL } from './fx/tireFx';
 import { FixedLoop } from './core/loop';
 import { Input } from './core/input';
 import { SaveManager } from './persistence/save';
@@ -75,7 +76,12 @@ async function boot() {
   const ownedSpec = SPECS[owned.specId];
   // Sem o modelo do carro do save (kits Kenney ausentes), usa o SUV de teste em vez de um veículo provisório.
   const ownedModelOk = !!ownedSpec.modelUrl || assets.has('car-kit', ownedSpec.modelFile);
-  const spec = testCar === 'suv' || !ownedModelOk ? SPECS['suv-esportivo'] : ownedSpec;
+  const baseSpec = testCar === 'suv' || !ownedModelOk ? SPECS['suv-esportivo'] : ownedSpec;
+  // ?tracao=fwd|rwd|awd — ferramenta de teste: força o tipo de tração (comparar patinada/efeitos)
+  const tracao = new URLSearchParams(location.search).get('tracao');
+  const spec = tracao === 'fwd' || tracao === 'rwd' || tracao === 'awd'
+    ? { ...baseSpec, transmission: { ...baseSpec.transmission, drive: tracao as typeof baseSpec.transmission.drive } }
+    : baseSpec;
   const rig = await buildCarRig(assets, spec.modelFile, spec.length, spec.modelYaw, undefined, spec.modelUrl);
   const near = (v: number, ref: number) => THREE.MathUtils.clamp(v, ref * 0.85, ref * 1.15);
   const geom = rig.temporary ? undefined : {
@@ -83,7 +89,9 @@ async function boot() {
     track: near(rig.track, spec.track),
     wheelbase: near(rig.wheelbase, spec.wheelbase),
   };
-  const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceAt, geom);
+  // superfície por posição: zonas da pista de testes (grama/terra/cascalho/molhado) e o resto do mapa
+  const surfaceWorld = (x: number, z: number) => trackSurfaceAt(x, z) ?? surfaceAt(x, z);
+  const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceWorld, geom);
   settings.driveMode ??= 'sport';
   settings.manualGearbox ??= false;
   vehicle.mode = settings.driveMode;
@@ -106,6 +114,10 @@ async function boot() {
   physics.world.step(physics.events); // assenta os corpos
   traffic.syncParked();
 
+  // efeitos de pneu (fumaça, poeira, spray, detritos, marcas) dirigidos pela física
+  const fx = new TireFx(vehicle, 0.14);
+  fx.particleScale = settings.quality === 'baixo' ? 0.4 : settings.quality === 'medio' ? 0.7 : 1;
+  r.scene.add(fx.group);
   const cam = new ChaseCamera(innerWidth / innerHeight, preset.farClip);
   cam.mode = settings.cameraMode === 'interna' ? 'perto' : settings.cameraMode;
   cam.motion = settings.cameraMotion;
@@ -257,7 +269,8 @@ async function boot() {
     traffic.render(alpha, false);
     lampTimer -= frameDt;
     if (lampTimer <= 0) { signals.updateLamps(); lampTimer = 0.2; }
-    cam.update(frameDt, { pos: rp, quat: rq, velocity: vehicle.velocity, speed: vehicle.speed, longG: vehicle.longG, lateralG: vehicle.lateralG, yawRate: vehicle.yawRate, reversing: vehicle.gear === -1, bump: vehicle.bump }, physics, vehicle.body);
+    const tfx = fx.update(frameDt, cam.camera, r.renderer.domElement.height);
+    cam.update(frameDt, { pos: rp, quat: rq, velocity: vehicle.velocity, speed: vehicle.speed, longG: vehicle.longG, lateralG: vehicle.lateralG, yawRate: vehicle.yawRate, reversing: vehicle.gear === -1, bump: vehicle.bump, slip: vehicle.speedAbs > 5 && vehicle.gear !== -1 ? vehicle.beta * tfx.drift : 0 }, physics, vehicle.body);
     track.syncCones();
     r.followShadow(rp);
     const surf = vehicle.wheels[2].surface;
@@ -265,6 +278,7 @@ async function boot() {
       rpm: vehicle.rpm, redline: spec.engine.redline, idle: spec.engine.idle, throttle: vehicle.throttle, load: vehicle.load, limiter: vehicle.limiter,
       cylinders: spec.engine.cylinders, speed: vehicle.speed, skid: vehicle.skidAmount, surface: surf.audio, grounded: vehicle.grounded,
       boost: vehicle.pt.boost, turbo: !!spec.engine.turbo, bump: vehicle.bump, engineVolume: settings.tuning.engineVolume ?? 1,
+      tire: { squeal: tfx.squeal, lock: tfx.lock, spin: tfx.spinAudio, abs: tfx.abs, wet: tfx.wet, offroad: tfx.offroad, offroadKind: tfx.offroadKind, recovery: tfx.recovery },
     }, frameDt);
     streetTimer -= frameDt;
     if (streetTimer <= 0) {
@@ -292,6 +306,7 @@ async function boot() {
     const w = vehicle.wheels;
     const ptn = vehicle.pt;
     const cv = (ptn.powerKw * 1.3596).toFixed(0);
+    const tfxS = fx.state;
     return [
       `FPS ${(1000 / loop.frameMs).toFixed(0)}  quadro ${loop.frameMs.toFixed(1)} ms  física ${loop.physicsMs.toFixed(2)} ms  draw calls ${i.calls}  tri ${(i.triangles / 1000).toFixed(0)}k`,
       mem ? `heap JS ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB  pixel ratio ${r.pixelRatio.toFixed(2)}` : `pixel ratio ${r.pixelRatio.toFixed(2)}`,
@@ -305,6 +320,15 @@ async function boot() {
       `ângulo deriva  ${w.map((x) => THREE.MathUtils.radToDeg(x.slipLat).toFixed(1) + '°').join(' / ')}`,
       `ABS ${vehicle.absActive ? 'atuando' : '—'}  ESC ${vehicle.escActive.toFixed(2)}  TCS ${vehicle.tcsActive.toFixed(2)}  superfície ${w[0].surface.label}`,
       `colisões ${stats.collisions} (último Δv ${lastImpact.toFixed(1)} m/s)  NPCs ${traffic.npcs.length}  áudio: ${audio.engineMode}`,
+      '── EFEITOS DE PNEU ── (FE / FD / TE / TD)',
+      `slip angle   ${w.map((x) => THREE.MathUtils.radToDeg(x.slipLat).toFixed(1).padStart(6) + '°').join(' ')}`,
+      `slip ratio   ${w.map((x) => x.slipRatio.toFixed(2).padStart(7)).join(' ')}`,
+      `roda km/h    ${w.map((x) => (x.wheelSpeed * 3.6).toFixed(0).padStart(7)).join(' ')}   carro ${(vehicle.velocity.length() * 3.6).toFixed(0)} km/h`,
+      `desliz. m/s  ${w.map((x) => x.slideV.toFixed(1).padStart(7)).join(' ')}   (sN ${w.map((x) => x.sN.toFixed(2)).join('/')})`,
+      `efeito       ${tfxS.wheels.map((x) => (x.kind === 'nenhum' ? '—' : x.kind + ' ' + x.e.toFixed(2)).padStart(14)).join('')}`,
+      `superfície   ${w.map((x) => x.surface.label).join(' / ')}`,
+      `drift ${tfxS.drift.toFixed(2)} (${DRIFT_LABEL[tfxS.driftLevel]}, deriva ${THREE.MathUtils.radToDeg(vehicle.beta).toFixed(1)}°)  frenagem ${tfxS.brakeSkid.toFixed(2)}  patinada ${tfxS.spin.toFixed(2)}  ABS ${tfxS.abs ? 'pulsando' : '—'}`,
+      `partículas ${fx.particles}  marcas ${fx.marks.segments}`,
     ].join('\n');
   };
 
@@ -322,7 +346,7 @@ async function boot() {
   }, { once: true });
 
   // gancho de depuração/testes automatizados
-  (window as unknown as Record<string, unknown>).__pd = { vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
+  (window as unknown as Record<string, unknown>).__pd = { fx, vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
 }
 
 function creditsHtml(assets: Assets, used: number, engineMode: string) {

@@ -11,7 +11,8 @@ export interface CamTarget {
   lateralG: number;
   yawRate: number;
   reversing: boolean;
-  bump?: number; // velocidade de compressão da suspensão (m/s)
+  bump?: number; // velocidade de compressão da suspensão (m/s) — não usada para tremor
+  slip?: number; // ângulo de deriva da carroceria (rad, + = traseira para a esquerda)
 }
 
 const _f = new THREE.Vector3();
@@ -20,7 +21,11 @@ const _des = new THREE.Vector3();
 const _look = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-/** Câmera de perseguição amortecida com FOV dinâmico, inércia, tremor de impacto e anticolisão. */
+/**
+ * Câmera de perseguição amortecida com FOV dinâmico, inércia e anticolisão.
+ * Sem tremor: lombadas, meio-fio e impactos NÃO sacodem a câmera (pedido do usuário); a altura do
+ * carro é filtrada para que solavancos da suspensão não cheguem à imagem.
+ */
 export class ChaseCamera {
   camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'perto';
@@ -30,7 +35,9 @@ export class ChaseCamera {
   private vel = new THREE.Vector3();
   private lookAt = new THREE.Vector3();
   private pull = 0;
-  private shake = 0;
+  private yF = 0; // altura do carro filtrada (passa-baixa)
+  private capoUsed = false;
+  private slide = 0; // deslocamento lateral suave em perda de traseira
   private roll = 0;
   private t = 0;
   private initialized = false;
@@ -44,9 +51,8 @@ export class ChaseCamera {
     return { perto: 'Terceira pessoa (perto)', longe: 'Terceira pessoa (longe)', capo: 'Capô', interna: 'Primeira pessoa' }[m];
   }
 
-  impact(force: number) {
-    this.shake = Math.min(1, this.shake + force / 40000);
-  }
+  /** Mantido por compatibilidade: impactos não geram tremor de câmera. */
+  impact(_force: number) { /* sem tremor */ }
 
   snap() { this.initialized = false; }
 
@@ -58,16 +64,21 @@ export class ChaseCamera {
     const kmh = Math.abs(t.speed) * 3.6;
 
     if (this.mode === 'capo') {
+      // capô: também filtra os solavancos verticais da suspensão
+      if (!this.initialized) this.yF = t.pos.y;
+      this.yF += (t.pos.y - this.yF) * (1 - Math.exp(-6 * dt));
+      this.initialized = true;
       _des.set(0, 0.62, 0.35).applyQuaternion(t.quat).add(t.pos);
+      _des.y += (this.yF - t.pos.y) * 0.85;
       _look.set(0, 0.5, 25).applyQuaternion(t.quat).add(t.pos);
       this.camera.position.copy(_des);
-      this.camera.up.set(0, 1, 0).applyQuaternion(t.quat).lerp(new THREE.Vector3(0, 1, 0), 0.6);
+      this.camera.up.set(0, 1, 0).applyQuaternion(t.quat).lerp(new THREE.Vector3(0, 1, 0), 0.75);
       this.camera.lookAt(_look);
       this.setFov(70 + Math.min(14, kmh * 0.07) * m, dt);
-      this.applyShake(dt, kmh);
-      this.initialized = false;
+      this.capoUsed = true;
       return;
     }
+    if (this.capoUsed) { this.capoUsed = false; this.initialized = false; }
     this.camera.up.set(0, 1, 0);
     const far = this.mode === 'longe';
     const baseDist = far ? 8.8 : 5.6;
@@ -80,7 +91,9 @@ export class ChaseCamera {
       const velYaw = Math.atan2(_v.x, _v.z);
       targetYaw = lerpAngle(carYaw, velYaw, 0.35);
     }
-    if (!this.initialized) this.heading = targetYaw;
+    if (!this.initialized) { this.heading = targetYaw; this.yF = t.pos.y; }
+    // altura filtrada: segue rampas e ladeiras, ignora solavancos rápidos da suspensão
+    this.yF += (t.pos.y - this.yF) * (1 - Math.exp(-2.2 * dt));
     const yawRate = 3.2 + Math.min(Math.abs(t.speed), 30) * 0.06;
     this.heading = lerpAngle(this.heading, targetYaw, 1 - Math.exp(-yawRate * dt));
 
@@ -90,11 +103,12 @@ export class ChaseCamera {
     const h = baseH + Math.min(kmh, 180) * 0.003;
     _dir.set(Math.sin(this.heading), 0, Math.cos(this.heading));
     _des.copy(t.pos).addScaledVector(_dir, -dist);
-    _des.y = t.pos.y + h;
-    // deslocamento lateral em curvas
-    _des.addScaledVector(new THREE.Vector3(_dir.z, 0, -_dir.x), THREE.MathUtils.clamp(t.yawRate * 0.35, -0.8, 0.8) * m);
+    _des.y = this.yF + h;
+    // deslocamento lateral em curvas e, suavemente, quando a traseira escapa (drift)
+    this.slide = THREE.MathUtils.lerp(this.slide, THREE.MathUtils.clamp(t.slip ?? 0, -0.7, 0.7), 1 - Math.exp(-2.5 * dt));
+    _des.addScaledVector(new THREE.Vector3(_dir.z, 0, -_dir.x), (THREE.MathUtils.clamp(t.yawRate * 0.35, -0.8, 0.8) + this.slide * 1.1) * m);
     _look.copy(t.pos).addScaledVector(_dir, 2.2 + Math.min(kmh, 150) * 0.012);
-    _look.y = t.pos.y + 1.0;
+    _look.y = this.yF + 1.0;
 
     // anticolisão (apenas cenário estático)
     const toCam = _des.clone().sub(_look);
@@ -121,28 +135,12 @@ export class ChaseCamera {
     // inclinação sutil nas curvas (acompanha a aceleração lateral)
     this.roll = THREE.MathUtils.lerp(this.roll, THREE.MathUtils.clamp(-t.lateralG * 0.025, -0.035, 0.035) * m, 1 - Math.exp(-3 * dt));
     this.camera.rotateZ(this.roll);
-    // vibração vinda da suspensão (lombadas, meio-fio)
-    if (t.bump && t.bump > 0.8) this.shake = Math.min(1, this.shake + (t.bump - 0.8) * 0.05);
     this.setFov(58 + Math.min(24, kmh * 0.12) * m, dt);
-    this.applyShake(dt, kmh);
   }
 
   private setFov(target: number, dt: number) {
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, target, 1 - Math.exp(-3 * dt));
     this.camera.updateProjectionMatrix();
-  }
-
-  private applyShake(dt: number, kmh: number) {
-    const m = this.motion;
-    const speedVib = Math.max(0, kmh - 90) * 0.00012 * m;
-    const s = this.shake * 0.25 * m + speedVib;
-    if (s > 1e-4) {
-      const t = this.t;
-      this.camera.position.x += Math.sin(t * 47.3) * s;
-      this.camera.position.y += Math.sin(t * 59.1 + 1.3) * s;
-      this.camera.rotation.z += Math.sin(t * 37.7 + 2.1) * s * 0.3;
-    }
-    this.shake *= Math.exp(-5 * dt);
   }
 }
 

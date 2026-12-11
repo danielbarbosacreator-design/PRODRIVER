@@ -152,7 +152,7 @@ export class Hud {
     if (s.money !== this.last.money) { this.money.textContent = brl(s.money); this.last.money = s.money; }
     if (s.street !== this.last.street) { this.street.textContent = s.street; this.last.street = s.street; }
     if (s.district !== this.last.district) { this.district.textContent = s.district; this.last.district = s.district; }
-    const f = `${s.abs > 0 ? '<i class="on">ABS</i>' : ''}${s.turbo && s.boost > 0.15 ? `<i class="on boost">TURBO ${Math.round(s.boost * 100)}%</i>` : ''}${s.esc > 0.05 ? '<i class="on">ESC</i>' : ''}${s.tcs > 0.05 ? '<i class="on">TCS</i>' : ''}${s.handbrake ? '<i class="on warn">(P)</i>' : ''}${s.lights ? '<i class="on">FARÓIS</i>' : ''}`;
+    const f = `${s.abs > 0 ? '<i class="on abs">ABS</i>' : ''}${s.turbo && s.boost > 0.15 ? `<i class="on boost">TURBO ${Math.round(s.boost * 100)}%</i>` : ''}${s.esc > 0.05 ? '<i class="on">ESC</i>' : ''}${s.tcs > 0.05 ? '<i class="on">TCS</i>' : ''}${s.handbrake ? '<i class="on warn">(P)</i>' : ''}${s.lights ? '<i class="on">FARÓIS</i>' : ''}`;
     if (f !== this.last.flags) { this.flags.innerHTML = f; this.last.flags = f; }
     this.flip.classList.toggle('show', s.flipped);
   }
