@@ -117,7 +117,8 @@ export function dirtTrackDist(x: number, z: number) {
 /** Altura do terreno fora da área urbana (m). */
 export function terrainHeight(x: number, z: number) {
   const cityFalloff = Math.max(smooth(CITY_HALF + 6, CITY_HALF + 40, Math.abs(x)), smooth(CITY_HALF + 6, CITY_HALF + 40, Math.abs(z)));
-  const highwayMask = 1 - smooth(14, 30, Math.abs(z - HIGHWAY.z));
+  // a máscara da rodovia antiga vale só dentro do mapa urbano (fora dele, o recorte vem do mundo aberto)
+  const highwayMask = (1 - smooth(14, 30, Math.abs(z - HIGHWAY.z))) * (1 - smooth(250, 300, Math.abs(x)));
   const connMask = Math.max(...CONNECTORS.map((c) => (1 - smooth(8, 22, Math.abs(x - c.x))) * (z > CITY_HALF - 5 ? 1 : 0)));
   let h = 0;
   // colinas a leste e ao norte
@@ -125,9 +126,7 @@ export function terrainHeight(x: number, z: number) {
   const east = smooth(CITY_HALF + 8, CITY_HALF + 36, x);
   const north = smooth(CITY_HALF + 8, CITY_HALF + 40, -z);
   h += Math.max(east, north * 0.7) * Math.max(0, hills);
-  // berma de contenção nas bordas do mapa
-  const edge = Math.max(Math.abs(x), Math.abs(z));
-  h += smooth(MAP_HALF - 26, MAP_HALF - 2, edge) * 7;
+  // (sem berma nas bordas: o mapa continua no mundo aberto)
   // pista de terra levemente nivelada
   const td = dirtTrackDist(x, z);
   h *= 1 - 0.55 * (1 - smooth(DIRT_TRACK.half, DIRT_TRACK.half + 8, td));

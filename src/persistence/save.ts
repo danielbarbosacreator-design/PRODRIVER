@@ -55,6 +55,10 @@ function migrate(raw: any): SaveData {
   const out: SaveData = { ...base, ...raw, version: SAVE_VERSION };
   out.progression = { ...base.progression, ...(raw.progression ?? {}) };
   out.settings = { ...base.settings, ...(raw.settings ?? {}), tuning: { ...DEFAULT_TUNING, ...(raw.settings?.tuning ?? {}) } };
+  // dez/2026: esterço maior — saves com os valores antigos padrão recebem os novos
+  if (out.settings.tuning.maxLockDeg === 34) out.settings.tuning.maxLockDeg = DEFAULT_TUNING.maxLockDeg;
+  if (out.settings.tuning.highSpeedLockDeg === 5.5) out.settings.tuning.highSpeedLockDeg = DEFAULT_TUNING.highSpeedLockDeg;
+  if (out.settings.tuning.esc === 0.5) out.settings.tuning.esc = DEFAULT_TUNING.esc; // controle de estabilidade mais forte
   if (!Array.isArray(out.vehicles) || out.vehicles.length === 0) out.vehicles = base.vehicles;
   if (!out.vehicles.find((v) => v.id === out.activeVehicleId)) out.activeVehicleId = out.vehicles[0].id;
   if (typeof out.money !== 'number' || !isFinite(out.money)) out.money = base.money;

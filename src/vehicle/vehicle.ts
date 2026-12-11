@@ -232,7 +232,8 @@ export class Vehicle {
     } else {
       this.steer = approach(this.steer, 0, T.steerReturn * (1 + v / 40) * dt);
     }
-    const maxLock = THREE.MathUtils.degToRad(T.highSpeedLockDeg + (T.maxLockDeg - T.highSpeedLockDeg) / (1 + (v / 9) ** 2));
+    // limite de esterço cai com a velocidade (≈25° a 30 km/h, ≈17° a 60 km/h, ≈12° a 100 km/h)
+    const maxLock = THREE.MathUtils.degToRad(T.highSpeedLockDeg + (T.maxLockDeg - T.highSpeedLockDeg) / (1 + (v / 13) ** 2));
     let delta = this.steer * maxLock * T.steerSensitivity;
     const front = this.wheels[0];
     _r.copy(front.local).applyQuaternion(_q);
@@ -240,9 +241,11 @@ export class Vehicle {
     const betaF = Math.atan2(_vp.dot(_right), Math.max(Math.abs(_vp.dot(_fwd)), 1));
     const peak = THREE.MathUtils.degToRad(s.tire.peakSlipDeg);
     const assist = Math.min(1, T.steerAssist * M.assistMul);
-    if (assist > 0 && v > 6) {
-      const lim = peak * 1.25;
-      const k = assist * THREE.MathUtils.clamp((v - 6) / 10, 0, 1);
+    if (assist > 0 && v > 4) {
+      // assistência de direção: mantém o pneu dianteiro perto do ângulo de deriva de máxima aderência
+      // (vira o máximo possível sem escorregar; no modo Race sobra margem para derrapar)
+      const lim = peak * 1.05;
+      const k = Math.min(1, assist * 1.7) * THREE.MathUtils.clamp((v - 4) / 6, 0, 1);
       delta = THREE.MathUtils.lerp(delta, THREE.MathUtils.clamp(delta, -lim - betaF, lim - betaF), k);
     }
     const betaBody = Math.atan2(vLatBody, Math.max(Math.abs(vLongBody), 1));
@@ -372,7 +375,8 @@ export class Vehicle {
       const vLong = _vp.dot(_gf);
       const vLat = _vp.dot(_gr);
       const surf = wh.surface;
-      const mu = s.tire.mu * surf.grip * T.gripMul;
+      // leve viés de aderência no eixo traseiro: carro de rua estável (sai de frente antes de rodar)
+      const mu = s.tire.mu * surf.grip * T.gripMul * (wh.front ? 1 : 1.07);
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), s.tire.lowSpeedRef));
       const vden = Math.max(Math.abs(vLong), 1.5);
 

@@ -337,7 +337,7 @@ export class TireFx {
       fx.surface = wh.surface.id;
       if (!wh.grounded) { fx.e = fx.mark = fx.squeal = 0; fx.kind = 'nenhum'; this.marks.add(i, wh.contact, wh.normal, 0, fx.surface, this.tireHalfWidth); return; }
       const loadF = clamp01(wh.load / (staticLoad * 0.5));
-      const excess = clamp01((wh.sN - 0.95) / 1.3);
+      const excess = clamp01((wh.sN - 1.12) / 1.3); // abaixo disso o pneu está no limite, mas sem arrastar
       const slideF = clamp01((wh.slideV - 0.6) / 5);
       let e = Math.pow(excess, 0.8) * slideF * loadF;
       const kSigned = wh.slipRatio * (Math.sign(wh.vLong) || dirSign);
@@ -349,7 +349,7 @@ export class TireFx {
       fx.e = e;
       fx.kind = e > 0.02 ? kind : 'nenhum';
       // "cantando": começa um pouco antes do limite e cresce de forma progressiva
-      fx.squeal = clamp01((wh.sN - 0.72) / 0.7) * clamp01((wh.slideV - 0.3) / 3.5) * loadF;
+      fx.squeal = clamp01((wh.sN - 0.82) / 0.6) * clamp01((wh.slideV - 0.3) / 3.5) * loadF;
       const sid = wh.surface.id;
       const dry = sid === 'asphalt' || sid === 'concrete';
       fx.mark = e * (sid === 'wet' ? 0.6 : 1) * (fx.kind === 'travada' && v.absActive ? 0.5 : 1);
