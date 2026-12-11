@@ -11,7 +11,7 @@ import type { SurfaceId } from '../physics/surfaces';
  * - saídas: fumaça/poeira/spray/detritos (partículas), marcas no chão e estado para o áudio.
  */
 
-export type FxKind = 'nenhum' | 'lateral' | 'travada' | 'patinando';
+export type FxKind = 'nenhum' | 'lateral' | 'travada' | 'patinando' | 'arrancada';
 export interface WheelFx { e: number; mark: number; squeal: number; kind: FxKind; surface: SurfaceId }
 export interface TireFxState {
   wheels: WheelFx[];
@@ -302,6 +302,8 @@ export class TireFx {
   private recoveryCool = 0;
   private light = new THREE.Color(1, 1, 1);
   enabled = true;
+  /** fumaça de pneu no asfalto: desligada por padrão (pedido do usuário); marcas, poeira, detritos e spray continuam */
+  smoke = false;
   particleScale = 1; // qualidade gráfica
   state: TireFxState = {
     wheels: [0, 1, 2, 3].map(() => ({ e: 0, mark: 0, squeal: 0, kind: 'nenhum' as FxKind, surface: 'asphalt' as SurfaceId })),
@@ -351,6 +353,13 @@ export class TireFx {
       const sid = wh.surface.id;
       const dry = sid === 'asphalt' || sid === 'concrete';
       fx.mark = e * (sid === 'wet' ? 0.6 : 1) * (fx.kind === 'travada' && v.absActive ? 0.5 : 1);
+      // arrancada forte: pneu motriz trabalhando no limite de tração deixa marca curta mesmo sem patinar
+      // (força longitudinal ≥ ~70% da aderência disponível, acelerador alto, baixa velocidade)
+      if (wh.driveShare > 0 && v.throttle > 0.6 && kSigned > 0 && speed < 16) {
+        const util = Math.abs(wh.fx) / Math.max(1, spec.tire.mu * wh.surface.grip * v.tuning.gripMul * wh.load);
+        const launch = clamp01((util - 0.7) / 0.25) * clamp01(1 - speed / 16) * 0.6;
+        if (launch > fx.mark) { fx.mark = launch; if (fx.kind === 'nenhum') fx.kind = 'arrancada'; }
+      }
       if (dry) squeal = Math.max(squeal, fx.squeal);
       else if (sid === 'wet') squeal = Math.max(squeal, fx.squeal * 0.3);
       if (fx.kind === 'travada') lockSum += e;
@@ -454,7 +463,7 @@ export class TireFx {
       }
     };
     switch (sid) {
-      case 'asphalt': case 'concrete': out(e > 0.04 ? (20 + 95 * e) * mul : 0, 0, 0); break;
+      case 'asphalt': case 'concrete': out(this.smoke && e > 0.04 ? (20 + 95 * e) * mul : 0, 0, 0); break;
       case 'wet': { const s = clamp01((speed - 8) / 20); out(s * 12 + e * 22 * mul, s * 22 + e * 45 * mul, 1); break; }
       case 'grass': out(e * 14, e * 90 + (e > 0.04 ? 10 : 0), 0); break;
       case 'dirt': { const s = clamp01((speed - 6) / 20) * 0.25; out(e * 55 + s * 18, e * 45, 2); break; }

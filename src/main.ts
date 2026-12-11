@@ -99,6 +99,7 @@ async function boot() {
   rig.alignToCom(spec.comHeight, vehicle.wheels[0].local.z);
   rig.addLightsAndPlates(city.plates, owned.plate);
   rig.addHeadlightSpot();
+  rig.addIndicators();
   r.scene.add(rig.root);
   const sp = save.data.safePosition;
   if (new URLSearchParams(location.search).has('pista')) vehicle.spawn(TRACK_SPAWN.x, 0.9, TRACK_SPAWN.z, TRACK_SPAWN.yaw);
@@ -189,7 +190,11 @@ async function boot() {
   input.on('reset', () => reposition());
   input.on('map', () => mapView.classList.toggle('show'));
   input.on('phone', () => hud.toast('Celular virtual (PRO MOBILITY, MAPAS, BANCO) chega na Fase 2'));
-  input.on('interact', () => hud.toast('Nada para interagir aqui (missões na Fase 2)', 1800));
+  // setas: Q = esquerda, E = direita (repetir desliga; cancelam sozinhas após uma conversão)
+  let blink = 0, blinkT = 0, blinkOn = false, blinkTurn = 0;
+  const setBlink = (d: number) => { blink = blink === d ? 0 : d; blinkT = 0; blinkOn = blink !== 0; blinkTurn = 0; audio.tick(blinkOn); };
+  input.on('blinkLeft', () => setBlink(-1));
+  input.on('blinkRight', () => setBlink(1));
   input.on('shiftUp', () => { if (!vehicle.pt.manual) setManual(true); vehicle.pt.requestShift(1); });
   input.on('shiftDown', () => { if (!vehicle.pt.manual) setManual(true); vehicle.pt.requestShift(-1); });
   input.on('gearbox', () => setManual(!vehicle.pt.manual));
@@ -266,6 +271,15 @@ async function boot() {
     const rest = spec.suspension.restLength;
     vehicle.wheels.forEach((w, i) => rig.updateWheel(i, w.local.x, w.local.y - rest + w.compression, w.local.z, w.steer, w.spin));
     rig.setLights(vehicle.brake > 0.05 && vehicle.speedAbs > 0.1, vehicle.lightsOn, vehicle.gear === -1);
+    if (blink !== 0) {
+      blinkT += frameDt;
+      const on = blinkT % 0.72 < 0.36;
+      if (on !== blinkOn) { blinkOn = on; audio.tick(on); }
+      blinkTurn += vehicle.yawRate * frameDt;
+      if (Math.abs(blinkTurn) > 0.6 && Math.abs(vehicle.steer) < 0.15) { blink = 0; blinkOn = false; audio.tick(false); }
+    }
+    rig.setIndicators(blink === -1 && blinkOn, blink === 1 && blinkOn);
+    hud.setBlinkers(blink === -1 && blinkOn, blink === 1 && blinkOn);
     traffic.render(alpha, false);
     lampTimer -= frameDt;
     if (lampTimer <= 0) { signals.updateLamps(); lampTimer = 0.2; }

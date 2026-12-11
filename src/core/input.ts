@@ -2,11 +2,11 @@
  * Entrada: teclado (prioridade) + gamepad básico. Fornece comandos brutos;
  * a progressividade da direção é aplicada no controlador do veículo (depende da velocidade).
  */
-export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'driveMode';
+export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'driveMode' | 'blinkLeft' | 'blinkRight';
 
 const KEYMAP: Record<string, Action> = {
-  KeyC: 'camera', KeyH: 'horn', KeyM: 'map', KeyP: 'phone', KeyL: 'lights', KeyR: 'reset', Escape: 'pause', KeyE: 'interact', F3: 'telemetry',
-  ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', KeyT: 'gearbox', KeyG: 'driveMode',
+  KeyC: 'camera', KeyH: 'horn', KeyM: 'map', KeyP: 'phone', KeyL: 'lights', KeyR: 'reset', Escape: 'pause', KeyQ: 'blinkLeft', KeyE: 'blinkRight', F3: 'telemetry',
+  ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', MetaLeft: 'gearbox', MetaRight: 'gearbox', KeyT: 'gearbox', KeyG: 'driveMode', Fn: 'shiftDown',
 };
 
 export interface DriveCommand {
@@ -27,12 +27,17 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'F3' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
-        const a = KEYMAP[e.code];
+        // Fn quase nunca chega ao navegador no macOS; se chegar (e.key === 'Fn'), reduz marcha
+        const a = KEYMAP[e.code] ?? (e.key === 'Fn' ? KEYMAP.Fn : undefined);
         if (a && (this.enabled || a === 'pause')) this.listeners.get(a)?.forEach((f) => f());
       }
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      // macOS: com Command pressionado, o navegador não recebe o keyup das outras teclas → evita tecla "presa"
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight') this.keys.clear();
+    });
     window.addEventListener('blur', () => this.keys.clear());
   }
 

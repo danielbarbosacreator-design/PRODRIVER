@@ -79,6 +79,43 @@ export class CarRig {
     }
   }
 
+  private blinkL: THREE.SpriteMaterial | null = null;
+  private blinkR: THREE.SpriteMaterial | null = null;
+
+  /** Setas (piscas): brilho âmbar nos quatro cantos; lado esquerdo do carro = +X local. */
+  addIndicators() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.25, 'rgba(255,190,80,0.9)');
+    gr.addColorStop(1, 'rgba(255,140,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    const mk = () => new THREE.SpriteMaterial({ map: tex, color: 0xffa21a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    this.blinkL = mk();
+    this.blinkR = mk();
+    const L = this.length, W = this.width, H = this.height;
+    const zr = -L / 2 + 0.12 + this.bodyOffsetZ, zf = L / 2 - 0.14 + this.bodyOffsetZ;
+    for (const side of [1, -1]) {
+      const m = side > 0 ? this.blinkL : this.blinkR;
+      for (const [z, y] of [[zf, this.bodyOffsetY + H * 0.47], [zr, this.bodyOffsetY + H * 0.6]]) {
+        const sp = new THREE.Sprite(m);
+        sp.position.set(side * (W / 2 - 0.3), y, z);
+        sp.scale.setScalar(0.36);
+        sp.renderOrder = 3;
+        this.root.add(sp);
+      }
+    }
+  }
+
+  setIndicators(left: boolean, right: boolean) {
+    if (this.blinkL) this.blinkL.opacity = left ? 1 : 0;
+    if (this.blinkR) this.blinkR.opacity = right ? 1 : 0;
+  }
+
   addHeadlightSpot() {
     const s = new THREE.SpotLight(0xfff1dd, 60, 70, 0.55, 0.5, 1.6);
     s.position.set(0, this.bodyOffsetY + this.height * 0.45, this.length / 2 + this.bodyOffsetZ);

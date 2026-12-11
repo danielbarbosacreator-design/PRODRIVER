@@ -75,7 +75,7 @@ export class Menu {
       (Object.keys(DRIVE_MODES) as DriveMode[]).forEach((m) => modes.append(btn(DRIVE_MODES[m].label, () => { s.driveMode = m; this.hooks.settingsChanged(s, false); this.tab(2); }, s.driveMode === m ? 'primary' : '')));
       b.append(el('h3', '', 'Modo de condução (tecla G)'), modes,
         el('p', 'note', 'COMFORT: acelerador suave, trocas antecipadas, mais estabilidade. SPORT: resposta rápida, marchas esticadas. RACE: resposta agressiva, trocas no alto, menos eletrônica.'));
-      b.append(el('h3', '', 'Câmbio (tecla T)'), toggle('Câmbio manual (Shift sobe, Ctrl reduz)', s.manualGearbox, (v) => { s.manualGearbox = v; this.hooks.settingsChanged(s, false); }));
+      b.append(el('h3', '', 'Câmbio (Command ou T alterna automático/manual)'), toggle('Câmbio manual (Shift sobe, Control reduz)', s.manualGearbox, (v) => { s.manualGearbox = v; this.hooks.settingsChanged(s, false); }));
       b.append(toggle('ABS', s.tuning.abs > 0.5, (v) => { s.tuning.abs = v ? 1 : 0; this.hooks.settingsChanged(s, false); }));
       b.append(el('h3', '', 'Ajustes finos'));
       for (const [k, label, min, max, step] of TUNING_UI) {
@@ -110,7 +110,7 @@ export class Menu {
       const msg = el('p', 'note');
       b.append(msg);
     } else if (i === 4) {
-      b.append(el('div', 'keys', [['W / ↑', 'Acelerar'], ['S / ↓', 'Frear e marcha a ré'], ['A D / ← →', 'Direção progressiva'], ['Espaço', 'Freio de mão'], ['C', 'Alternar câmera'], ['L', 'Faróis'], ['H', 'Buzina'], ['M', 'Mapa'], ['P', 'Celular (Fase 2)'], ['E', 'Interagir (Fase 2)'], ['R', 'Reposicionar'], ['Esc', 'Pausa'], ['F3', 'Telemetria']].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
+      b.append(el('div', 'keys', [['W / ↑', 'Acelerar'], ['S / ↓', 'Frear e marcha a ré'], ['A D / ← →', 'Direção progressiva'], ['Espaço', 'Freio de mão'], ['C', 'Alternar câmera'], ['L', 'Faróis'], ['H', 'Buzina'], ['M', 'Mapa'], ['Q / E', 'Seta esquerda / direita'], ['Shift / Control', 'Subir / reduzir marcha'], ['Command / T', 'Câmbio automático ↔ manual'], ['G', 'Modo Comfort / Sport / Race'], ['P', 'Celular (em breve)'], ['R', 'Reposicionar'], ['Esc', 'Pausa'], ['F3', 'Telemetria']].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')));
       b.append(el('p', 'note', 'Gamepad: analógico esquerdo (direção), RT/LT (acelerador/freio), A (freio de mão). Volante: arquitetura preparada, não implementado.'));
     } else {
       b.append(el('div', 'credits', this.hooks.credits()));

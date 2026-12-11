@@ -49,6 +49,12 @@ export class Hud {
   private last = { money: NaN, street: '', district: '', flags: '', gear: '' };
   telemetry: HTMLElement;
 
+  private blink!: HTMLElement;
+  setBlinkers(l: boolean, r: boolean) {
+    this.blink.children[0].classList.toggle('on', l);
+    this.blink.children[1].classList.toggle('on', r);
+  }
+
   constructor(parent: HTMLElement) {
     this.root = el('div', 'hud');
     parent.appendChild(this.root);
@@ -118,13 +124,15 @@ export class Hud {
 
     this.toastBox = el('div', 'toasts');
     this.root.appendChild(this.toastBox);
-    this.hint = el('div', 'hint', `<b>W</b> acelerar · <b>S</b> frear/ré · <b>A D</b> direção · <b>Espaço</b> freio de mão · <b>C</b> câmera · <b>L</b> faróis · <b>H</b> buzina · <b>M</b> mapa · <b>R</b> reposicionar · <b>Esc</b> pausa · <b>F3</b> telemetria`);
+    this.hint = el('div', 'hint', `<b>W</b> acelerar · <b>S</b> frear/ré · <b>A D</b> direção · <b>Espaço</b> freio de mão · <b>C</b> câmera · <b>L</b> faróis · <b>Q E</b> setas · <b>H</b> buzina · <b>M</b> mapa · <b>R</b> reposicionar · <b>Esc</b> pausa · <b>F3</b> telemetria`);
     this.root.appendChild(this.hint);
     setTimeout(() => this.hint.classList.add('fade'), 14000);
     this.flip = el('div', 'flip', 'Veículo capotado — pressione <b>R</b> para reposicionar');
     this.root.appendChild(this.flip);
     this.telemetry = el('pre', 'telemetry');
     this.root.appendChild(this.telemetry);
+    this.blink = el('div', 'blinkers', '<i class="l">◀</i><i class="r">▶</i>');
+    this.root.appendChild(this.blink);
   }
 
   update(s: HudState) {

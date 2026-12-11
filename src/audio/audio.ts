@@ -314,6 +314,9 @@ export class AudioEngine {
     src.stop(c.currentTime + 0.25);
   }
 
+  /** Relé das setas: "tic" ao acender, "tac" ao apagar. */
+  tick(on: boolean) { this.click(on ? 0.16 : 0.1, on ? 2600 : 1900, 0.025); }
+
   shift() {
     this.shiftDip = 0.12;
     this.click(0.25, 180, 0.06);
