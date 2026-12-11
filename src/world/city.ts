@@ -413,16 +413,7 @@ export async function buildCity(assets: Assets, physics: Physics, mats: Material
       if (ri === 0) for (const g of gaps) if (x >= g - 9.5 && x < g + 9) x = g + 9;
     }
   }
-  for (const ex of [HIGHWAY.x0 - 1, HIGHWAY.x1 + 1]) {
-    B.place('wall', ex, -CURB, HIGHWAY.z, 0, new THREE.Vector3(0.6, 1.0, HIGHWAY.half * 2 + 2), '#e8e4da');
-    col(ex, 0.6, HIGHWAY.z, 0.3, 0.8, HIGHWAY.half + 1);
-    const r = atlas.board('interd', ['VIA INTERDITADA', 'OBRAS — DESVIO'], '#f77f00', '#111', 512, 192);
-    signs.panel(r, ex - Math.sign(ex) * 0.4, 1.9, HIGHWAY.z, ex > 0 ? -Math.PI / 2 : Math.PI / 2, 1.3);
-  }
-  // limites do mapa (muros invisíveis atrás da berma)
-  for (const [x, z, hx, hz] of [[MAP_HALF + 1, 0, 1, MAP_HALF], [-MAP_HALF - 1, 0, 1, MAP_HALF], [0, MAP_HALF + 1, MAP_HALF, 1], [0, -MAP_HALF - 1, MAP_HALF, 1]]) {
-    col(x, 10, z, hx, 20, hz);
-  }
+  // (a rodovia continua no mundo aberto; sem bloqueios nem muros nas bordas do mapa urbano)
 
   // ---------- montagem ----------
   group.add(B.build());

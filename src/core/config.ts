@@ -58,11 +58,13 @@ export interface DriveModePreset {
   tcsMul: number;
   damperMul: number;
   springMul: number;
+  /** freio-motor no câmbio automático ao aliviar (conversor destravado); manual = 1 */
+  coastBrake: number;
 }
 export const DRIVE_MODES: Record<DriveMode, DriveModePreset> = {
-  comfort: { label: 'COMFORT', throttleTau: 0.24, pedalExp: 1.6, upshift: [0.22, 0.62], downshift: [0.08, 0.32], shiftTimeMul: 1.35, steerRateMul: 0.85, assistMul: 1.2, escMul: 1.4, tcsMul: 1.4, damperMul: 0.85, springMul: 0.92 },
-  sport: { label: 'SPORT', throttleTau: 0.12, pedalExp: 1.25, upshift: [0.42, 0.9], downshift: [0.2, 0.5], shiftTimeMul: 1, steerRateMul: 1.05, assistMul: 1, escMul: 1, tcsMul: 1, damperMul: 1.1, springMul: 1.05 },
-  race: { label: 'RACE', throttleTau: 0.05, pedalExp: 1.0, upshift: [0.62, 0.97], downshift: [0.38, 0.66], shiftTimeMul: 0.65, steerRateMul: 1.2, assistMul: 0.55, escMul: 0.25, tcsMul: 0.3, damperMul: 1.25, springMul: 1.12 },
+  comfort: { label: 'COMFORT', throttleTau: 0.24, pedalExp: 1.6, upshift: [0.22, 0.62], downshift: [0.08, 0.32], shiftTimeMul: 1.35, steerRateMul: 0.85, assistMul: 1.2, escMul: 1.4, tcsMul: 1.4, damperMul: 0.85, springMul: 0.92, coastBrake: 0.4 },
+  sport: { label: 'SPORT', throttleTau: 0.12, pedalExp: 1.25, upshift: [0.42, 0.9], downshift: [0.2, 0.5], shiftTimeMul: 1, steerRateMul: 1.05, assistMul: 1, escMul: 1, tcsMul: 1, damperMul: 1.1, springMul: 1.05, coastBrake: 0.55 },
+  race: { label: 'RACE', throttleTau: 0.05, pedalExp: 1.0, upshift: [0.62, 0.97], downshift: [0.38, 0.66], shiftTimeMul: 0.65, steerRateMul: 1.2, assistMul: 0.55, escMul: 0.25, tcsMul: 0.3, damperMul: 1.25, springMul: 1.12, coastBrake: 0.9 },
 };
 
 export const DEFAULT_TUNING: DrivingTuning = {

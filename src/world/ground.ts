@@ -221,7 +221,8 @@ export function buildGround(physics: Physics, mats: Materials): GroundResult {
   }
 
   // ---- terreno externo (colinas, terra e grama) ----
-  group.add(buildTerrain(physics, mats));
+  // terreno: agora é do mundo aberto (setores com LOD e heightfield) — ver world/open/terrain.ts
+  void buildTerrain;
   return { group };
 }
 

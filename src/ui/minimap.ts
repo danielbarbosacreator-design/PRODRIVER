@@ -1,6 +1,7 @@
 import { BLOCKS, CITY_HALF, CONNECTORS, EDGES, HIGHWAY, MAP_HALF, NODES, POIS, ROUNDABOUT, blockSdf, dirtMask } from '../world/layout';
 
 const PX_PER_M = 2;
+const POI_ICON: Record<string, string> = { mirante: '🔭', posto: '⛽', vila: '⛪', fazenda: '🌾', lago: '💧', ponte: '🌉' };
 
 /** Mapa base pré-renderizado (uma vez) a partir da mesma rede viária usada pelo trânsito/GPS. */
 function renderBaseMap() {
@@ -51,6 +52,13 @@ export class Minimap {
   readonly base: HTMLCanvasElement;
   private size = 250;
   private zoom = 1.1; // px de tela por px do mapa
+  /** mapa do mundo aberto (4 × 4 km, 0,5 px/m) e seus pontos de interesse */
+  private world: HTMLCanvasElement | null = null;
+  private worldHalf = 2000;
+  private worldPois: { x: number; z: number; label: string; kind: string }[] = [];
+  setWorld(canvas: HTMLCanvasElement, half: number, pois: { x: number; z: number; label: string; kind: string }[]) {
+    this.world = canvas; this.worldHalf = half; this.worldPois = pois;
+  }
 
   constructor(parent: HTMLElement) {
     this.base = renderBaseMap();
@@ -65,7 +73,9 @@ export class Minimap {
 
   draw(px: number, pz: number, fx: number, fz: number, speedKmh: number, npcs: { x: number; z: number }[]) {
     const g = this.g, s = this.size, r = s / 2;
-    const zoom = this.zoom * (1 - Math.min(0.35, speedKmh / 400));
+    // px de tela por metro: afasta com a velocidade (rodovia)
+    const pxm = this.zoom * PX_PER_M * (1 - Math.min(0.55, speedKmh / 260));
+    const zoom = pxm / PX_PER_M;
     g.clearRect(0, 0, s, s);
     g.save();
     g.beginPath(); g.arc(r, r, r - 14, 0, Math.PI * 2); g.clip();
@@ -73,14 +83,17 @@ export class Minimap {
     g.translate(r, r + 22);
     const rot = -Math.PI / 2 - Math.atan2(fz, fx);
     g.rotate(rot);
-    g.scale(zoom, zoom);
-    g.translate(-(px + MAP_HALF) * PX_PER_M, -(pz + MAP_HALF) * PX_PER_M);
-    g.drawImage(this.base, 0, 0);
+    g.scale(pxm, pxm);
+    g.translate(-px, -pz);
+    if (this.world) g.drawImage(this.world, -this.worldHalf, -this.worldHalf, this.worldHalf * 2, this.worldHalf * 2);
+    if (Math.abs(px) < MAP_HALF + 400 && Math.abs(pz) < MAP_HALF + 400) g.drawImage(this.base, -MAP_HALF, -MAP_HALF, MAP_HALF * 2, MAP_HALF * 2);
     g.fillStyle = '#f2b705';
-    for (const n of npcs) { g.beginPath(); g.arc((n.x + MAP_HALF) * PX_PER_M, (n.z + MAP_HALF) * PX_PER_M, 2.6 / zoom * 1.6, 0, Math.PI * 2); g.fill(); }
-    g.font = `${14 / zoom}px system-ui`;
+    for (const n of npcs) { g.beginPath(); g.arc(n.x, n.z, 2.6 / pxm * 1.6, 0, Math.PI * 2); g.fill(); }
+    g.font = `${14 / pxm}px system-ui`;
     g.textAlign = 'center';
-    for (const p of POIS) g.fillText(p.icon, (p.x + MAP_HALF) * PX_PER_M, (p.z + MAP_HALF) * PX_PER_M);
+    for (const p of POIS) g.fillText(p.icon, p.x, p.z);
+    g.font = `${13 / pxm}px system-ui`;
+    for (const p of this.worldPois) g.fillText(POI_ICON[p.kind] ?? '•', p.x, p.z);
     g.restore();
     // jogador
     g.save();
@@ -111,19 +124,25 @@ export class Minimap {
   drawFull(canvas: HTMLCanvasElement, px: number, pz: number, fx: number, fz: number) {
     const g = canvas.getContext('2d')!;
     const w = canvas.width, h = canvas.height;
-    const sc = Math.min(w, h) / this.base.width;
+    const half = this.world ? this.worldHalf : MAP_HALF;
+    const sc = Math.min(w, h) / (half * 2); // px por metro
     g.clearRect(0, 0, w, h);
     g.save();
-    g.translate((w - this.base.width * sc) / 2, (h - this.base.height * sc) / 2);
+    g.translate(w / 2, h / 2);
     g.scale(sc, sc);
-    g.drawImage(this.base, 0, 0);
-    g.font = `bold ${13 / sc}px system-ui`;
+    if (this.world) g.drawImage(this.world, -half, -half, half * 2, half * 2);
+    g.drawImage(this.base, -MAP_HALF, -MAP_HALF, MAP_HALF * 2, MAP_HALF * 2);
     g.textAlign = 'center';
-    for (const p of POIS) {
-      g.fillStyle = '#fff';
-      g.fillText(`${p.icon} ${p.label}`, (p.x + MAP_HALF) * PX_PER_M, (p.z + MAP_HALF) * PX_PER_M);
+    g.fillStyle = '#fff';
+    if (!this.world) {
+      g.font = `bold ${13 / sc}px system-ui`;
+      for (const p of POIS) g.fillText(`${p.icon} ${p.label}`, p.x, p.z);
+    } else {
+      g.font = `bold ${15 / sc}px system-ui`;
+      g.fillText('🏙️ Cidade', 0, -30);
+      for (const p of this.worldPois) g.fillText(`${POI_ICON[p.kind] ?? '•'} ${p.label}`, p.x, p.z);
     }
-    g.translate((px + MAP_HALF) * PX_PER_M, (pz + MAP_HALF) * PX_PER_M);
+    g.translate(px, pz);
     g.rotate(Math.atan2(fz, fx) + Math.PI / 2);
     g.fillStyle = '#2f8bff'; g.strokeStyle = '#fff'; g.lineWidth = 2 / sc;
     const k = 1 / sc;

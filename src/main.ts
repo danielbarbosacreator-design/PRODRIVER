@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY, PHYSICS_HZ, DRIVE_MODES, type DriveMode, type GameSettings } from './core/config';
 import { buildTestTrack, cityBumps, TRACK_SPAWN, trackSurfaceAt } from './world/testTrack';
 import { TireFx, DRIFT_LABEL } from './fx/tireFx';
+import { OpenWorld } from './world/open';
 import { FixedLoop } from './core/loop';
 import { Input } from './core/input';
 import { SaveManager } from './persistence/save';
@@ -11,7 +12,7 @@ import { Renderer } from './render/renderer';
 import { createMaterials } from './world/materials';
 import { buildGround } from './world/ground';
 import { buildCity } from './world/city';
-import { SPAWN, surfaceAt, groundHeight, districtAt } from './world/layout';
+import { SPAWN, groundHeight } from './world/layout';
 import { RoadGraph } from './traffic/roadGraph';
 import { Signals, Traffic } from './traffic/traffic';
 import { SPECS } from './vehicle/spec';
@@ -55,6 +56,8 @@ async function boot() {
   physics.timestep = 1 / PHYSICS_HZ;
 
   const r = new Renderer(app, preset);
+  // neblina atmosférica exponencial: montanhas distantes esmaecidas, mas visíveis
+  r.scene.fog = new THREE.FogExp2(0xbfd0de, 0.00021);
   progress(0.38, 'Iluminação HDRI…');
   r.setEnvironment(await assets.loadHdri(settings.quality === 'ultra' ? '2k' : '1k'));
   const mats = createMaterials(assets);
@@ -68,6 +71,12 @@ async function boot() {
   const track = buildTestTrack(physics, mats, city.atlas);
   cityBumps(track.group, physics, track.bumpMat);
   r.scene.add(track.group);
+  progress(0.62, 'Gerando mundo aberto (4 × 4 km): relevo, rodovia, serra…');
+  await new Promise((res) => setTimeout(res, 0));
+  const tWorld = performance.now();
+  const open = new OpenWorld(physics, mats);
+  r.scene.add(open.group);
+  const worldLoadMs = performance.now() - tWorld;
 
   progress(0.75, 'Preparando veículo…');
   const owned = save.data.vehicles.find((v) => v.id === save.data.activeVehicleId)!;
@@ -90,7 +99,7 @@ async function boot() {
     wheelbase: near(rig.wheelbase, spec.wheelbase),
   };
   // superfície por posição: zonas da pista de testes (grama/terra/cascalho/molhado) e o resto do mapa
-  const surfaceWorld = (x: number, z: number) => trackSurfaceAt(x, z) ?? surfaceAt(x, z);
+  const surfaceWorld = (x: number, z: number) => trackSurfaceAt(x, z) ?? open.surfaceAt(x, z);
   const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceWorld, geom);
   settings.driveMode ??= 'sport';
   settings.manualGearbox ??= false;
@@ -101,10 +110,16 @@ async function boot() {
   rig.addHeadlightSpot();
   rig.addIndicators();
   r.scene.add(rig.root);
+  // início (temporário, por pedido): na rodovia do mundo aberto, cercado de montanhas.
+  // ?pista=1 → pista de testes; ?cidade=1 → última posição segura salva (ou a cidade)
+  const qs = new URLSearchParams(location.search);
   const sp = save.data.safePosition;
-  if (new URLSearchParams(location.search).has('pista')) vehicle.spawn(TRACK_SPAWN.x, 0.9, TRACK_SPAWN.z, TRACK_SPAWN.yaw);
-  else if (sp) vehicle.spawn(sp.x, sp.y + 0.6, sp.z, sp.yaw);
-  else vehicle.spawn(SPAWN.x, groundHeight(SPAWN.x, SPAWN.z) + 0.9, SPAWN.z, SPAWN.yaw);
+  const ws = open.w.spawn;
+  if (qs.has('pista')) vehicle.spawn(TRACK_SPAWN.x, 0.9, TRACK_SPAWN.z, TRACK_SPAWN.yaw);
+  else if (qs.has('cidade')) { if (sp) vehicle.spawn(sp.x, sp.y + 0.6, sp.z, sp.yaw); else vehicle.spawn(SPAWN.x, groundHeight(SPAWN.x, SPAWN.z) + 0.9, SPAWN.z, SPAWN.yaw); }
+  else vehicle.spawn(ws.x, open.heightAt(ws.x, ws.z) + 1.1, ws.z, ws.yaw);
+  progress(0.7, 'Carregando setores ao redor…');
+  open.prime(vehicle.pos.x - Math.sin(ws.yaw) * 8, vehicle.pos.z - Math.cos(ws.yaw) * 8, vehicle.pos.x, vehicle.pos.z);
 
   progress(0.85, 'Gerando trânsito…');
   const graph = new RoadGraph();
@@ -119,7 +134,7 @@ async function boot() {
   const fx = new TireFx(vehicle, 0.14);
   fx.particleScale = settings.quality === 'baixo' ? 0.4 : settings.quality === 'medio' ? 0.7 : 1;
   r.scene.add(fx.group);
-  const cam = new ChaseCamera(innerWidth / innerHeight, preset.farClip);
+  const cam = new ChaseCamera(innerWidth / innerHeight, 9000); // mundo aberto: montanhas no horizonte
   cam.mode = settings.cameraMode === 'interna' ? 'perto' : settings.cameraMode;
   cam.motion = settings.cameraMotion;
   r.setCamera(cam.camera);
@@ -130,6 +145,7 @@ async function boot() {
   const audio = new AudioEngine();
   audio.volume = settings.masterVolume;
   const hud = new Hud(app);
+  hud.minimap.setWorld(open.map, 2000, open.w.pois);
   const mapView = el('div', 'mapview', '<canvas width="1400" height="1400"></canvas>');
   app.appendChild(mapView);
   const mapCanvas = mapView.querySelector('canvas')!;
@@ -169,8 +185,17 @@ async function boot() {
   }
 
   function reposition() {
+    // mundo aberto: volta para a estrada mais próxima (faixa da direita)
+    const wr = open.nearestRoad(vehicle.pos.x, vehicle.pos.z);
+    const inCity = open.inCity(vehicle.pos.x, vehicle.pos.z);
     const n = graph.nearest(vehicle.pos.x, vehicle.pos.z);
-    if (!n) return;
+    if (!inCity || !n || n.d > 60) {
+      open.prime(wr.x, wr.z, wr.x, wr.z);
+      vehicle.spawn(wr.x, wr.y + 1.0, wr.z, wr.yaw);
+      cam.snap();
+      hud.toast('Veículo reposicionado na estrada');
+      return;
+    }
     const pos = new THREE.Vector3(), dir = new THREE.Vector3();
     graph.sample(n.piece, n.s, pos, dir);
     vehicle.spawn(pos.x, 0.9, pos.z, Math.atan2(dir.x, dir.z));
@@ -260,6 +285,8 @@ async function boot() {
     saveTimer += dt;
     if (saveTimer > 15) { saveTimer = 0; void save.flush(); }
     if (vehicle.flipped > 6) reposition();
+    // borda do mundo (atrás do anel de montanhas): volta à estrada mais próxima
+    if (Math.abs(vehicle.pos.x) > 1985 || Math.abs(vehicle.pos.z) > 1985 || vehicle.pos.y < -60) reposition();
   };
 
   const rp = new THREE.Vector3(), rq = new THREE.Quaternion();
@@ -283,6 +310,7 @@ async function boot() {
     traffic.render(alpha, false);
     lampTimer -= frameDt;
     if (lampTimer <= 0) { signals.updateLamps(); lampTimer = 0.2; }
+    open.update(frameDt, cam.camera.position, vehicle.pos);
     const tfx = fx.update(frameDt, cam.camera, r.renderer.domElement.height);
     cam.update(frameDt, { pos: rp, quat: rq, velocity: vehicle.velocity, speed: vehicle.speed, longG: vehicle.longG, lateralG: vehicle.lateralG, yawRate: vehicle.yawRate, reversing: vehicle.gear === -1, bump: vehicle.bump, slip: vehicle.speedAbs > 5 && vehicle.gear !== -1 ? vehicle.beta * tfx.drift : 0 }, physics, vehicle.body);
     track.syncCones();
@@ -298,12 +326,13 @@ async function boot() {
     if (streetTimer <= 0) {
       streetTimer = 0.5;
       const n = graph.nearest(vehicle.pos.x, vehicle.pos.z);
-      street = rp.x >= -222 && rp.x <= -176 && Math.abs(rp.z) <= 152 ? 'Pista de testes' : n && n.d < 14 && n.piece.edge ? n.piece.edge.name : 'Fora da via';
+      const ws = open.street(rp.x, rp.z);
+      street = rp.x >= -222 && rp.x <= -176 && Math.abs(rp.z) <= 152 ? 'Pista de testes' : ws ?? (n && n.d < 14 && n.piece.edge ? n.piece.edge.name : 'Fora da via');
     }
     hud.update({
       kmh: vehicle.kmh, rpm: vehicle.rpm, redline: spec.engine.redline, limiter: vehicle.limiter, gear: vehicle.gear, shifting: vehicle.shiftTimer > 0,
       gearLabel: vehicle.pt.gearLabel(), mode: DRIVE_MODES[vehicle.mode].label, abs: vehicle.absActive, boost: vehicle.pt.boost, turbo: !!spec.engine.turbo,
-      money: save.data.money, street, district: districtAt(rp.x, rp.z), esc: vehicle.escActive, tcs: vehicle.tcsActive, handbrake: vehicle.handbrake, lights: vehicle.lightsOn,
+      money: save.data.money, street, district: open.district(rp.x, rp.z), esc: vehicle.escActive, tcs: vehicle.tcsActive, handbrake: vehicle.handbrake, lights: vehicle.lightsOn,
       flipped: vehicle.flipped > 1.5,
     });
     const f = vehicle.forward;
@@ -343,6 +372,7 @@ async function boot() {
       `superfície   ${w.map((x) => x.surface.label).join(' / ')}`,
       `drift ${tfxS.drift.toFixed(2)} (${DRIFT_LABEL[tfxS.driftLevel]}, deriva ${THREE.MathUtils.radToDeg(vehicle.beta).toFixed(1)}°)  frenagem ${tfxS.brakeSkid.toFixed(2)}  patinada ${tfxS.spin.toFixed(2)}  ABS ${tfxS.abs ? 'pulsando' : '—'}`,
       `partículas ${fx.particles}  marcas ${fx.marks.segments}`,
+      `mundo: setores LOD0/1/2/longe ${open.terrain.stats.lod.join('/')}  colisores terreno ${open.terrain.stats.colliders}  sob demanda ${open.stream.activeCount}/${open.stream.total}  árvores ${open.terrain.stats.trees}  geração ${open.terrain.stats.buildMs.toFixed(1)} ms/quadro  altitude ${vehicle.pos.y.toFixed(0)} m  carregamento do mundo ${(worldLoadMs / 1000).toFixed(2)} s`,
     ].join('\n');
   };
 
@@ -360,7 +390,7 @@ async function boot() {
   }, { once: true });
 
   // gancho de depuração/testes automatizados
-  (window as unknown as Record<string, unknown>).__pd = { fx, vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
+  (window as unknown as Record<string, unknown>).__pd = { open, worldLoadMs, fx, vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
 }
 
 function creditsHtml(assets: Assets, used: number, engineMode: string) {

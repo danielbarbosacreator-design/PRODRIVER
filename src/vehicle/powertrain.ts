@@ -116,7 +116,8 @@ export class Powertrain {
     }
 
     // torque líquido: plena carga × acelerador − perdas × (1 − acelerador) + controle de marcha lenta
-    const loss = E.engineBrake * (0.25 + 0.75 * (this.rpm / E.redline));
+    // freio-motor: total no câmbio manual; no automático o conversor alivia ao tirar o pé (descidas ganham velocidade)
+    const loss = E.engineBrake * (0.25 + 0.75 * (this.rpm / E.redline)) * (this.manual ? 1 : mode.coastBrake);
     const full = torqueAt(this.spec, this.rpm) * boostFactor;
     let T = thr * full - (1 - thr) * loss;
     if (this.rpm < E.idle * 1.05) T += Math.min(loss + 40, (E.idle * 1.05 - this.rpm) * 0.6);

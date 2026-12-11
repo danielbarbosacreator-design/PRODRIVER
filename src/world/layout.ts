@@ -119,7 +119,8 @@ export function terrainHeight(x: number, z: number) {
   const cityFalloff = Math.max(smooth(CITY_HALF + 6, CITY_HALF + 40, Math.abs(x)), smooth(CITY_HALF + 6, CITY_HALF + 40, Math.abs(z)));
   // a máscara da rodovia antiga vale só dentro do mapa urbano (fora dele, o recorte vem do mundo aberto)
   const highwayMask = (1 - smooth(14, 30, Math.abs(z - HIGHWAY.z))) * (1 - smooth(250, 300, Math.abs(x)));
-  const connMask = Math.max(...CONNECTORS.map((c) => (1 - smooth(8, 22, Math.abs(x - c.x))) * (z > CITY_HALF - 5 ? 1 : 0)));
+  let connMask = 0;
+  if (z > CITY_HALF - 5) for (const c of CONNECTORS) connMask = Math.max(connMask, 1 - smooth(8, 22, Math.abs(x - c.x)));
   let h = 0;
   // colinas a leste e ao norte
   const hills = Math.sin(x * 0.045) * Math.cos(z * 0.031) * 2.2 + Math.sin(z * 0.07 + x * 0.02) * 1.3 + 2.4;
