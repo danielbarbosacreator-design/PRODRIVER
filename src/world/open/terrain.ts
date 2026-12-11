@@ -260,8 +260,10 @@ export class OpenTerrain {
       if (lod !== c.lod || (c.job && c.job.lod !== lod)) want.push({ c, lod, d });
     }
     want.sort((a, b) => a.d - b.d);
-    // 2) processa trabalhos dentro do orçamento
+    // 2) processa trabalhos dentro do orçamento (no máximo 1 malha nova por quadro: espalha os envios à GPU)
+    let finished = 0;
     for (const w of want) {
+      if (!force && finished >= 1) break;
       if (!force && performance.now() - t0 > budgetMs) break;
       const c = w.c;
       if (w.lod < 0) { this.dropMesh(c); continue; }
@@ -302,7 +304,7 @@ export class OpenTerrain {
         while (job.deco < CHUNK && ok()) { this.placeDecoRow(c, job, job.deco); job.deco += 7.5; }
         if (job.deco >= CHUNK) this.finishDeco(c);
       }
-      if (job.srow >= N && (job.lod > 1 || c.treeData) && ok()) this.finishJob(c);
+      if (job.srow >= N && (job.lod > 1 || c.treeData) && ok()) { this.finishJob(c); finished++; }
     }
     // 3) física perto do carro
     for (const c of this.chunks) {
@@ -318,6 +320,13 @@ export class OpenTerrain {
       } else if (d > PHYS_OUT && c.colliders.length) this.removeColliders(c);
     }
     if (this.farDirty) this.rebuildFarIndex();
+    // sombras das árvores só nos setores perto da câmera (o mapa de sombra cobre ~75 m)
+    for (const c of this.chunks) {
+      if (c.decoLod !== 0) continue;
+      const dx = Math.max(c.x0 - camX, 0, camX - (c.x0 + CHUNK)), dz = Math.max(c.z0 - camZ, 0, camZ - (c.z0 + CHUNK));
+      const near = Math.hypot(dx, dz) < 110;
+      for (const o of c.trees) (o as THREE.Mesh).castShadow = near;
+    }
     this.stats.buildMs = this.stats.buildMs * 0.9 + (performance.now() - t0) * 0.1;
     this.stats.lod = [0, 1, 2].map((k) => this.chunks.filter((c) => c.lod === k).length).concat(this.chunks.filter((c) => c.lod < 0).length);
   }
@@ -506,7 +515,7 @@ export class OpenTerrain {
       .setTranslation(c.x0 + CHUNK / 2, 0, c.z0 + CHUNK / 2)
       .setFriction(0.9)
       .setCollisionGroups(GROUP_STATIC);
-    const col = this.physics.world.createCollider(desc, this.physics.ground);
+    const col = this.physics.world.createCollider(desc);
     this.physics.surfaceOf.set(col.handle, 'map');
     c.colliders.push(col);
     if (!c.treeData) {

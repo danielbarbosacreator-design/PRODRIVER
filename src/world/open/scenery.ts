@@ -26,7 +26,7 @@ const right = (r: Road, i: number) => [-r.tz[i], r.tx[i]] as const; // direita d
 function col(physics: Physics, desc: RAPIER.ColliderDesc, surface: 'asphalt' | 'concrete' | 'map' | 'gravel' | 'dirt' = 'map') {
   const t = desc.translation;
   if (STREAM) { STREAM.add(t.x, t.z, () => desc, surface); return; }
-  const c = physics.world.createCollider(desc.setCollisionGroups(GROUP_STATIC), physics.ground);
+  const c = physics.world.createCollider(desc.setCollisionGroups(GROUP_STATIC));
   physics.surfaceOf.set(c.handle, surface);
 }
 
@@ -137,7 +137,7 @@ export function buildRoads(w: World, mats: Materials, physics: Physics): { group
         group.add(mm);
       }
       // colisor da pista (trimesh exato da superfície)
-      const c = physics.world.createCollider(RAPIER.ColliderDesc.trimesh(pos, new Uint32Array(idx)).setCollisionGroups(GROUP_STATIC).setFriction(0.9), physics.ground);
+      const c = physics.world.createCollider(RAPIER.ColliderDesc.trimesh(pos, new Uint32Array(idx)).setCollisionGroups(GROUP_STATIC).setFriction(0.9));
       physics.surfaceOf.set(c.handle, r.surface === 'asphalt' ? 'asphalt' : r.surface);
       colliders++;
     }
@@ -171,7 +171,7 @@ export function buildRoads(w: World, mats: Materials, physics: Physics): { group
       g.setIndex(ind);
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, barrierMat);
-      m.castShadow = m.receiveShadow = true;
+      m.receiveShadow = true;
       group.add(m);
     }
 
@@ -236,7 +236,6 @@ function railRun(group: THREE.Group, physics: Physics, r: Road, run: number[], s
   const mat = (mats.metal as THREE.MeshStandardMaterial).clone();
   mat.side = THREE.DoubleSide;
   const m = new THREE.Mesh(g, mat);
-  m.castShadow = true;
   group.add(m);
   return cols;
 }
@@ -391,7 +390,7 @@ export function buildFeatures(w: World, mats: Materials, physics: Physics): THRE
     m.receiveShadow = true;
     group.add(m);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw);
-    const c = physics.world.createCollider(RAPIER.ColliderDesc.cuboid(p.rx, 0.5, p.rz).setTranslation(p.x, p.y - 0.495, p.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setCollisionGroups(GROUP_STATIC), physics.ground);
+    const c = physics.world.createCollider(RAPIER.ColliderDesc.cuboid(p.rx, 0.5, p.rz).setTranslation(p.x, p.y - 0.495, p.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setCollisionGroups(GROUP_STATIC));
     physics.surfaceOf.set(c.handle, p.kind === 'vila' || p.kind === 'fazenda' ? 'gravel' : 'asphalt');
   };
   const local = (p: World['pads'][number], lx: number, lz: number) => {

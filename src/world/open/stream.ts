@@ -15,7 +15,7 @@ export class ColliderStreamer {
   private grid = new Map<number, number[]>();
   private active = new Set<number>();
   private lastX = 1e9; private lastZ = 1e9;
-  constructor(private physics: Physics, private rin = 95, private rout = 135) {}
+  constructor(private physics: Physics, private rin = 110, private rout = 170) {}
 
   get total() { return this.items.length - this.free.length; }
   get activeCount() { return this.active.size; }
@@ -49,7 +49,7 @@ export class ColliderStreamer {
   }
 
   update(x: number, z: number, force = false) {
-    if (!force && Math.hypot(x - this.lastX, z - this.lastZ) < 6) return;
+    if (!force && Math.hypot(x - this.lastX, z - this.lastZ) < 20) return;
     this.lastX = x; this.lastZ = z;
     // desativa os que ficaram longe
     for (const id of this.active) {
@@ -68,7 +68,7 @@ export class ColliderStreamer {
       for (const id of l) {
         const it = this.items[id];
         if (!it || it.col || Math.hypot(it.x - x, it.z - z) > this.rin) continue;
-        const c = this.physics.world.createCollider(it.make().setCollisionGroups(GROUP_STATIC), this.physics.ground);
+        const c = this.physics.world.createCollider(it.make().setCollisionGroups(GROUP_STATIC)); // sem corpo pai: barato de incluir/remover
         this.physics.surfaceOf.set(c.handle, it.surface);
         it.col = c;
         this.active.add(id);
