@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public', 'assets');
 const TMP = path.join(os.tmpdir(), 'prodrive-assets');
+const FORCE = process.argv.includes('--force'); // rebaixa tudo
 const HEADERS = { 'User-Agent': 'ProDrive-AssetFetcher/0.1 (local development)' };
 
 const KENNEY = [
@@ -46,6 +47,7 @@ async function get(url) {
   return res;
 }
 async function download(url, file) {
+  if (!FORCE && existsSync(file)) return;
   const res = await get(url);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, Buffer.from(await res.arrayBuffer()));
@@ -72,10 +74,12 @@ async function listFiles(dir, base = dir) {
 
 async function fetchKenney({ slug, use }) {
   const page = `https://kenney.nl/assets/${slug}`;
+  // Fluxo oficial do site ("Continue without donating"): pede um link assinado e temporário.
   const html = await (await get(page)).text();
-  const m = html.match(/href="([^"]+\.zip)"/i);
-  if (!m) throw new Error(`link .zip não encontrado em ${page}`);
-  const zipUrl = new URL(m[1].replace(/&amp;/g, '&'), page).href;
+  const id = html.match(/data-download-id="([0-9a-f]+)"/i)?.[1] ?? Buffer.from(`assets/${slug}`).toString('hex');
+  const link = await (await get(`https://kenney.nl/download-link/${id}`)).json();
+  if (!link?.url) throw new Error(`link de download indisponível para ${page}`);
+  const zipUrl = link.url;
   const work = path.join(TMP, slug);
   await rm(work, { recursive: true, force: true });
   const zip = path.join(work, 'pack.zip');

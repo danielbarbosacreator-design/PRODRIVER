@@ -67,16 +67,19 @@ async function boot() {
 
   progress(0.75, 'Preparando veículo…');
   const owned = save.data.vehicles.find((v) => v.id === save.data.activeVehicleId)!;
-  const spec = SPECS[owned.specId];
-  const rig = await buildCarRig(assets, spec.modelFile, spec.length, spec.modelYaw);
+  // ?carro=suv carrega o veículo de teste sem alterar o save
+  const testCar = new URLSearchParams(location.search).get('carro');
+  const spec = testCar === 'suv' ? SPECS['suv-esportivo'] : SPECS[owned.specId];
+  const rig = await buildCarRig(assets, spec.modelFile, spec.length, spec.modelYaw, undefined, spec.modelUrl);
+  const near = (v: number, ref: number) => THREE.MathUtils.clamp(v, ref * 0.85, ref * 1.15);
   const geom = rig.temporary ? undefined : {
-    radius: THREE.MathUtils.clamp(rig.wheelRadius, 0.26, 0.36),
-    track: THREE.MathUtils.clamp(rig.track, 1.3, 1.7),
-    wheelbase: THREE.MathUtils.clamp(rig.wheelbase, 2.2, 2.9),
+    radius: near(rig.wheelRadius, spec.wheelRadius),
+    track: near(rig.track, spec.track),
+    wheelbase: near(rig.wheelbase, spec.wheelbase),
   };
   const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceAt, geom);
   rig.alignToCom(spec.comHeight, vehicle.wheels[0].local.z);
-  rig.addLightsAndPlates(city.atlas, owned.plate);
+  rig.addLightsAndPlates(city.plates, owned.plate);
   rig.addHeadlightSpot();
   r.scene.add(rig.root);
   const sp = save.data.safePosition;
@@ -87,7 +90,7 @@ async function boot() {
   const graph = new RoadGraph();
   const signals = new Signals(city.signals, city.lamps);
   const traffic = new Traffic(physics, graph, signals);
-  await traffic.spawn(assets, city.atlas, preset.trafficCount, preset.parkedCount, () => vehicle.pos);
+  await traffic.spawn(assets, city.plates, preset.trafficCount, preset.parkedCount, () => vehicle.pos);
   r.scene.add(traffic.group);
   physics.world.step(physics.events); // assenta os corpos
   traffic.syncParked();
@@ -163,7 +166,8 @@ async function boot() {
   input.on('interact', () => hud.toast('Nada para interagir aqui (missões na Fase 2)', 1800));
   input.on('telemetry', () => { settings.showTelemetry = !settings.showTelemetry; hud.telemetry.classList.toggle('show', settings.showTelemetry); });
   hud.telemetry.classList.toggle('show', settings.showTelemetry);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { void save.flush(); if (!paused) setPaused(true); } });
+  const testMode = new URLSearchParams(location.search).has('teste'); // testes automatizados: sem pausa automática
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { void save.flush(); if (!paused && !testMode) setPaused(true); } });
   window.addEventListener('pagehide', () => void save.flush());
 
   // ---------- simulação ----------
@@ -278,7 +282,7 @@ async function boot() {
   }, { once: true });
 
   // gancho de depuração/testes automatizados
-  (window as unknown as Record<string, unknown>).__pd = { vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, loadMs: performance.now() - t0, stats };
+  (window as unknown as Record<string, unknown>).__pd = { vehicle, traffic, r, cam, save, graph, physics, loop, assets, city, rig, step, render, spec, loadMs: performance.now() - t0, stats };
 }
 
 function creditsHtml(assets: Assets, used: number, engineMode: string) {

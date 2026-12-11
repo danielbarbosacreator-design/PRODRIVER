@@ -53,6 +53,7 @@ export class Batcher {
   }
 
   fromParts(key: string, parts: Part[], castShadow = true) {
+    parts = parts.filter((p) => (p.geometry.attributes.position?.count ?? 0) > 0);
     const box = new THREE.Box3();
     for (const p of parts) { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox!); }
     const proto: Proto = { parts, matrices: [], colors: [], castShadow, box };

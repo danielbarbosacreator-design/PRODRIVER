@@ -10,3 +10,4 @@ public/assets/manifest.json
 public/assets/audio/engine/**/*.ogg
 public/assets/audio/engine/**/*.wav
 public/assets/audio/engine/**/*.mp3
+public/assets/cars/

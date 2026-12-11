@@ -7,16 +7,14 @@ import * as THREE from 'three';
 export interface AtlasRect { u0: number; v0: number; u1: number; v1: number; aspect: number }
 
 export class SignAtlas {
-  readonly size = 2048;
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   readonly texture: THREE.CanvasTexture;
-  private x = 0;
-  private y = 0;
-  private rowH = 0;
+  private shelves: { y: number; h: number; x: number }[] = [];
+  private nextY = 0;
   private cache = new Map<string, AtlasRect>();
 
-  constructor() {
+  constructor(readonly size = 2048) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = this.size;
     this.ctx = this.canvas.getContext('2d')!;
@@ -29,26 +27,33 @@ export class SignAtlas {
     const hit = this.cache.get(key);
     if (hit) return hit;
     const pad = 4;
-    if (this.x + w + pad > this.size) { this.x = 0; this.y += this.rowH + pad; this.rowH = 0; }
-    if (this.y + h > this.size) throw new Error('Atlas de placas cheio');
+    // prateleiras (first-fit): reaproveita linhas de altura compatível
+    let shelf = this.shelves.find((sh) => sh.h >= h && sh.h <= h * 2 && sh.x + w <= this.size);
+    if (!shelf) {
+      if (this.nextY + h > this.size) throw new Error('Atlas de placas cheio');
+      shelf = { y: this.nextY, h, x: 0 };
+      this.shelves.push(shelf);
+      this.nextY += h + pad;
+    }
+    const ax = shelf.x, ay = shelf.y;
+    shelf.x += w + pad;
     const c = this.ctx;
     c.save();
-    c.translate(this.x, this.y);
+    c.translate(ax, ay);
     c.beginPath();
     c.rect(0, 0, w, h);
     c.clip();
     draw(c, w, h);
     c.restore();
-    const r: AtlasRect = { u0: (this.x + 1) / this.size, v0: 1 - (this.y + h - 1) / this.size, u1: (this.x + w - 1) / this.size, v1: 1 - (this.y + 1) / this.size, aspect: w / h };
-    this.x += w + pad;
-    this.rowH = Math.max(this.rowH, h);
+    const r: AtlasRect = { u0: (ax + 1) / this.size, v0: 1 - (ay + h - 1) / this.size, u1: (ax + w - 1) / this.size, v1: 1 - (ay + 1) / this.size, aspect: w / h };
     this.cache.set(key, r);
     this.texture.needsUpdate = true;
     return r;
   }
 
   stop() {
-    return this.alloc('pare', 256, 256, (c, w) => {
+    return this.alloc('pare', 128, 128, (c, w) => {
+      c.scale(0.5, 0.5); w = 256;
       c.fillStyle = '#ffffff';
       c.fillRect(0, 0, w, w);
       const oct = (r: number, fill: string) => {
@@ -73,7 +78,8 @@ export class SignAtlas {
   }
 
   speed(limit: number) {
-    return this.alloc(`vel${limit}`, 256, 256, (c, w) => {
+    return this.alloc(`vel${limit}`, 128, 128, (c, w) => {
+      c.scale(0.5, 0.5); w = 256;
       c.clearRect(0, 0, w, w);
       c.beginPath(); c.arc(w / 2, w / 2, 124, 0, Math.PI * 2); c.fillStyle = '#c8102e'; c.fill();
       c.beginPath(); c.arc(w / 2, w / 2, 96, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
@@ -86,16 +92,19 @@ export class SignAtlas {
   }
 
   street(name: string) {
-    return this.alloc(`rua:${name}`, 512, 128, (c, w, h) => {
+    return this.alloc(`rua:${name}`, 384, 84, (c, w, h) => {
       c.fillStyle = '#0b4ea2'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(6, 6, w - 12, h - 12);
       c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'bold 50px Helvetica, Arial, sans-serif';
-      c.fillText(name, w / 2, h / 2 + 2, w - 40);
+      c.font = 'bold 36px Helvetica, Arial, sans-serif';
+      c.fillText(name, w / 2, h / 2 + 2, w - 30);
     });
   }
 
   board(key: string, lines: string[], bg: string, fg: string, w = 512, h = 128, font = 'bold 56px Helvetica, Arial, sans-serif') {
+    // resolução reduzida à metade (suficiente para o tamanho no mundo)
+    w = Math.round(w / 2); h = Math.round(h / 2);
+    font = font.replace(/(\d+)px/, (_, n) => `${Math.round(Number(n) / 2)}px`);
     return this.alloc(`board:${key}`, w, h, (c) => {
       c.fillStyle = bg; c.fillRect(0, 0, w, h);
       c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -106,7 +115,8 @@ export class SignAtlas {
   }
 
   yieldSign() {
-    return this.alloc('preferencia', 256, 256, (c, w) => {
+    return this.alloc('preferencia', 128, 128, (c, w) => {
+      c.scale(0.5, 0.5); w = 256;
       c.clearRect(0, 0, w, w);
       const tri = (inset: number, fill: string) => {
         c.beginPath(); c.moveTo(inset, 20 + inset * 0.6); c.lineTo(w - inset, 20 + inset * 0.6); c.lineTo(w / 2, w - 12 - inset * 1.2); c.closePath(); c.fillStyle = fill; c.fill();
@@ -117,7 +127,8 @@ export class SignAtlas {
   }
 
   busStop() {
-    return this.alloc('onibus', 256, 256, (c, w) => {
+    return this.alloc('onibus', 128, 128, (c, w) => {
+      c.scale(0.5, 0.5); w = 256;
       c.fillStyle = '#0b4ea2'; c.fillRect(0, 0, w, w);
       c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = 'bold 40px Helvetica, Arial, sans-serif';
@@ -130,16 +141,16 @@ export class SignAtlas {
 
   /** Placa veicular fictícia em estilo Mercosul. */
   plate(code: string) {
-    return this.alloc(`placa:${code}`, 400, 130, (c, w, h) => {
+    return this.alloc(`placa:${code}`, 256, 84, (c, w, h) => {
       c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#003a8c'; c.fillRect(0, 0, w, 30);
-      c.fillStyle = '#fff'; c.font = 'bold 20px Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('BRASIL', w / 2, 16);
-      c.fillStyle = '#2b9348'; c.fillRect(w - 44, 6, 30, 18);
-      c.fillStyle = '#f9d71c'; c.beginPath(); c.moveTo(w - 29, 8); c.lineTo(w - 16, 15); c.lineTo(w - 29, 22); c.lineTo(w - 42, 15); c.fill();
-      c.strokeStyle = '#111'; c.lineWidth = 4; c.strokeRect(2, 2, w - 4, h - 4);
-      c.fillStyle = '#111'; c.font = 'bold 74px "DIN Alternate", Helvetica, Arial, sans-serif';
-      c.fillText(code, w / 2, 82, w - 30);
+      c.fillStyle = '#003a8c'; c.fillRect(0, 0, w, 20);
+      c.fillStyle = '#fff'; c.font = 'bold 13px Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('BRASIL', w / 2, 11);
+      c.fillStyle = '#2b9348'; c.fillRect(w - 30, 4, 20, 12);
+      c.fillStyle = '#f9d71c'; c.beginPath(); c.moveTo(w - 20, 5); c.lineTo(w - 11, 10); c.lineTo(w - 20, 15); c.lineTo(w - 29, 10); c.fill();
+      c.strokeStyle = '#111'; c.lineWidth = 3; c.strokeRect(1.5, 1.5, w - 3, h - 3);
+      c.fillStyle = '#111'; c.font = 'bold 48px "DIN Alternate", Helvetica, Arial, sans-serif';
+      c.fillText(code, w / 2, 53, w - 20);
     });
   }
 }

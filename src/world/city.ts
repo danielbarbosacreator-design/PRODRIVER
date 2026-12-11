@@ -30,6 +30,7 @@ export interface CityResult {
   signals: SignalHead[];
   lamps: THREE.InstancedMesh | null;
   atlas: SignAtlas;
+  plates: SignAtlas; // atlas separado para placas de veículos
   stats: { instances: number; meshes: number; colliders: number };
   kenneyUsed: string[];
 }
@@ -105,7 +106,7 @@ export async function buildCity(assets: Assets, physics: Physics, mats: Material
 
   const shopSign = (name: string, fx: number, fz: number, yaw: number, width: number, y: number) => {
     const [bg, fg] = pick(SHOP_COLORS);
-    const r = atlas.board(name, [name.toUpperCase()], bg, fg, 768, 128, 'bold 60px Helvetica, Arial, sans-serif');
+    const r = atlas.board(name, [name.toUpperCase()], bg, fg, 640, 112, 'bold 52px Helvetica, Arial, sans-serif');
     const h = Math.min(1.1, width / r.aspect);
     signs.panel(r, fx + Math.sin(yaw) * 0.12, y, fz + Math.cos(yaw) * 0.12, yaw, h, false);
   };
@@ -438,5 +439,5 @@ export async function buildCity(assets: Assets, physics: Physics, mats: Material
     lamps.computeBoundingSphere();
     group.add(lamps);
   }
-  return { group, signals, lamps, atlas, stats: { ...B.stats(), colliders }, kenneyUsed };
+  return { group, signals, lamps, atlas, plates: new SignAtlas(1024), stats: { ...B.stats(), colliders }, kenneyUsed };
 }

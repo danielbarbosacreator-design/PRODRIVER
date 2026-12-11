@@ -71,6 +71,17 @@ export class Assets {
     return this.modelCache.get(key)!;
   }
 
+  /** GLB fora dos kits (ex.: carros convertidos em public/assets/cars). */
+  url(url: string): Promise<THREE.Group | null> {
+    if (!this.modelCache.has(url)) {
+      this.modelCache.set(url, this.gltf.loadAsync(url).then((g) => {
+        g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        return g.scene;
+      }).catch((e) => { console.warn('[assets] falha', url, e); this.missing.push(url); return null; }));
+    }
+    return this.modelCache.get(url)!;
+  }
+
   async loadTextures(slots: string[]) {
     await Promise.all(slots.map(async (slot) => {
       const info = this.manifest?.textures[slot];

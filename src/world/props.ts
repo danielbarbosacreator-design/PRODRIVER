@@ -5,6 +5,11 @@ import type { Materials } from './materials';
 
 /** Funde geometrias garantindo atributos compatíveis (position/normal/uv). */
 export function merge(geos: THREE.BufferGeometry[]) {
+  if (!geos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+    return g;
+  }
   const norm = geos.map((g) => {
     const n = g.index ? g.toNonIndexed() : g;
     if (!n.attributes.uv) n.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));

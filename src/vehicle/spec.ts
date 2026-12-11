@@ -5,6 +5,7 @@ export interface VehicleSpec {
   name: string;
   category: string;
   modelFile: string; // nome do GLB no car-kit (sem extensão)
+  modelUrl?: string; // GLB próprio (tem prioridade sobre o car-kit)
   modelYaw: number; // correção de orientação do modelo (rad)
   length: number; // comprimento alvo do modelo (m)
   mass: number;
@@ -70,7 +71,43 @@ export const POPULAR_HATCH: VehicleSpec = {
   body: { half: [0.84, 0.3, 1.97], cabinHalf: [0.72, 0.27, 1.0], cabinOffset: [0, 0.52, -0.15] },
 };
 
-export const SPECS: Record<string, VehicleSpec> = { [POPULAR_HATCH.id]: POPULAR_HATCH };
+/** SUV esportivo V8 biturbo, tração integral — modelo de TESTE (Audi RS Q8, CGTrader, licença Royalty Free). */
+export const SUV_ESPORTIVO: VehicleSpec = {
+  id: 'suv-esportivo',
+  name: 'SUV Esportivo V8 (teste)',
+  category: 'SUV esportivo',
+  modelFile: '',
+  modelUrl: '/assets/cars/audi-rsq8.glb',
+  modelYaw: 0,
+  length: 5.01,
+  mass: 2310,
+  inertia: [4300, 4800, 1150],
+  comHeight: 0.6,
+  frontWeight: 0.56,
+  wheelbase: 3.0,
+  track: 1.68,
+  wheelRadius: 0.397,
+  suspension: {
+    restLength: 0.28,
+    springF: 72000, springR: 58000,
+    bumpF: 4200, bumpR: 3400, reboundF: 6200, reboundR: 5000,
+    arbF: 32000, arbR: 22000,
+    rollCenterF: 0.12, rollCenterR: 0.18,
+  },
+  tire: { mu: 1.12, peakSlipDeg: 7.5, lowSpeedRef: 2.5 },
+  engine: {
+    profile: 'v8', cylinders: 8,
+    idle: 700, redline: 6500, limiter: 6800,
+    torque: [[0, 380], [1000, 560], [1500, 700], [2200, 800], [4500, 800], [5000, 760], [5500, 720], [6000, 680], [6500, 610], [7000, 520]],
+    engineBrake: 75,
+  },
+  transmission: { drive: 'awd', gears: [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67], reverse: 3.32, final: 3.2, efficiency: 0.88, shiftTime: 0.16 },
+  brakes: { maxForce: 27000, frontBias: 0.62, handbrake: 6000 },
+  aero: { cdA: 1.1 },
+  body: { half: [0.98, 0.34, 2.45], cabinHalf: [0.86, 0.36, 1.35], cabinOffset: [0, 0.52, -0.2] },
+};
+
+export const SPECS: Record<string, VehicleSpec> = { [POPULAR_HATCH.id]: POPULAR_HATCH, [SUV_ESPORTIVO.id]: SUV_ESPORTIVO };
 
 export function torqueAt(spec: VehicleSpec, rpm: number) {
   const t = spec.engine.torque;

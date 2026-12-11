@@ -22,6 +22,9 @@ export class CarRig {
   private headMat: THREE.MeshStandardMaterial;
   private reverseMat: THREE.MeshStandardMaterial;
   spot: THREE.SpotLight | null = null;
+  /** materiais de luz do próprio modelo (quando existem, substituem as lâmpadas genéricas) */
+  modelTail: THREE.MeshStandardMaterial[] = [];
+  modelHead: THREE.MeshStandardMaterial[] = [];
 
   constructor() {
     this.root.add(this.body);
@@ -34,6 +37,8 @@ export class CarRig {
     this.tailMat.emissiveIntensity = braking ? 3.2 : headlights ? 1.0 : 0.35;
     this.headMat.emissiveIntensity = headlights ? 2.5 : 0.2;
     this.reverseMat.emissiveIntensity = reversing ? 2 : 0;
+    for (const m of this.modelTail) m.emissiveIntensity = braking ? 3.5 : headlights ? 1.2 : 0.4;
+    for (const m of this.modelHead) m.emissiveIntensity = headlights ? 3 : 0.25;
     if (this.spot) this.spot.intensity = headlights ? 60 : 0; // sem alternar visibilidade (evita recompilar shaders)
   }
 
@@ -51,7 +56,7 @@ export class CarRig {
     const zr = -L / 2 + 0.03 + this.bodyOffsetZ, zf = L / 2 - 0.03 + this.bodyOffsetZ;
     const yl = this.bodyOffsetY + H * 0.5;
     const g = new THREE.PlaneGeometry(0.26, 0.12);
-    for (const sx of [-1, 1]) {
+    for (const sx of this.modelTail.length ? [] : [-1, 1]) {
       const t = new THREE.Mesh(g, this.tailMat);
       t.position.set(sx * (W / 2 - 0.2), yl, zr - 0.01);
       t.rotation.y = Math.PI;
@@ -116,9 +121,9 @@ function plateGeo(r: AtlasRect, w: number, h: number) {
  * Monta o rig a partir de um GLB do car-kit (CC0). Se o modelo não existir,
  * usa uma carroceria provisória claramente marcada como TEMPORÁRIA.
  */
-export async function buildCarRig(assets: Assets, modelName: string, targetLength: number, modelYaw = 0, tint?: THREE.Color): Promise<CarRig> {
+export async function buildCarRig(assets: Assets, modelName: string, targetLength: number, modelYaw = 0, tint?: THREE.Color, modelUrl?: string): Promise<CarRig> {
   const rig = new CarRig();
-  const src = await assets.model('car-kit', modelName);
+  const src = modelUrl ? await assets.url(modelUrl) : await assets.model('car-kit', modelName);
   if (!src) return fallbackRig(rig, targetLength);
   const model = src.clone(true);
   if (tint) {
@@ -181,6 +186,12 @@ export async function buildCarRig(assets: Assets, modelName: string, targetLengt
     }
   }
   if (rig.wheels.length !== 4) addSimpleWheels(rig, box);
+  rig.root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m?.isMeshStandardMaterial) return;
+    if (/tail.*emission/i.test(m.name) && !rig.modelTail.includes(m)) rig.modelTail.push(m);
+    else if (/head.*emissi/i.test(m.name) && !rig.modelHead.includes(m)) rig.modelHead.push(m);
+  });
   rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return rig;
 }
