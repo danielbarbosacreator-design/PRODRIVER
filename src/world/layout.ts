@@ -236,4 +236,14 @@ export const POIS: POI[] = BLOCKS.filter((b) => b.name).map((b) => ({
   icon: { praca: '🌳', mercado: '🛒', posto: '⛽', concessionaria: '🚗', oficina: '🔧', estacionamento: 'P' }[b.type as string] ?? '•',
 }));
 
+/** Bairros fictícios (placa de localização do HUD). */
+export function districtAt(x: number, z: number) {
+  if (inHighway(x, z)) return 'Rodovia Litorânea';
+  if (Math.abs(x) <= CITY_HALF && Math.abs(z) <= CITY_HALF) {
+    if (z < 0) return x < 0 ? 'Jardim das Acácias' : 'Vila Industrial';
+    return x < 0 ? 'Centro' : 'Bela Vista';
+  }
+  return x > CITY_HALF ? 'Colinas do Leste' : 'Zona Rural';
+}
+
 export const SPAWN = { x: -40, z: 5.25, yaw: Math.PI / 2 }; // faixa externa, sentido leste

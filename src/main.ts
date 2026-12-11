@@ -4,13 +4,12 @@ import { FixedLoop } from './core/loop';
 import { Input } from './core/input';
 import { SaveManager } from './persistence/save';
 import { Physics } from './physics/physics';
-import { SURFACES } from './physics/surfaces';
 import { Assets } from './assets/assets';
 import { Renderer } from './render/renderer';
 import { createMaterials } from './world/materials';
 import { buildGround } from './world/ground';
 import { buildCity } from './world/city';
-import { SPAWN, surfaceAt, groundHeight } from './world/layout';
+import { SPAWN, surfaceAt, groundHeight, districtAt } from './world/layout';
 import { RoadGraph } from './traffic/roadGraph';
 import { Signals, Traffic } from './traffic/traffic';
 import { SPECS } from './vehicle/spec';
@@ -237,7 +236,7 @@ async function boot() {
     }
     hud.update({
       kmh: vehicle.kmh, rpm: vehicle.rpm, redline: spec.engine.redline, limiter: vehicle.limiter, gear: vehicle.gear, shifting: vehicle.shiftTimer > 0,
-      money: save.data.money, street, surface: SURFACES[surf.id].label, esc: vehicle.escActive, tcs: vehicle.tcsActive, handbrake: vehicle.handbrake, lights: vehicle.lightsOn,
+      money: save.data.money, street, district: districtAt(rp.x, rp.z), esc: vehicle.escActive, tcs: vehicle.tcsActive, handbrake: vehicle.handbrake, lights: vehicle.lightsOn,
       flipped: vehicle.flipped > 1.5,
     });
     const f = vehicle.forward;
