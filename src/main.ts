@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { QUALITY, PHYSICS_HZ, type GameSettings } from './core/config';
+import { QUALITY, PHYSICS_HZ, DRIVE_MODES, type DriveMode, type GameSettings } from './core/config';
+import { buildTestTrack, cityBumps, TRACK_SPAWN } from './world/testTrack';
 import { FixedLoop } from './core/loop';
 import { Input } from './core/input';
 import { SaveManager } from './persistence/save';
@@ -63,6 +64,9 @@ async function boot() {
   progress(0.55, 'Construindo bairro…');
   const city = await buildCity(assets, physics, mats, preset.propDensity);
   r.scene.add(city.group);
+  const track = buildTestTrack(physics, mats, city.atlas);
+  cityBumps(track.group, physics, track.bumpMat);
+  r.scene.add(track.group);
 
   progress(0.75, 'Preparando veículo…');
   const owned = save.data.vehicles.find((v) => v.id === save.data.activeVehicleId)!;
@@ -77,12 +81,17 @@ async function boot() {
     wheelbase: near(rig.wheelbase, spec.wheelbase),
   };
   const vehicle = new Vehicle(physics, spec, settings.tuning, surfaceAt, geom);
+  settings.driveMode ??= 'sport';
+  settings.manualGearbox ??= false;
+  vehicle.mode = settings.driveMode;
+  vehicle.pt.manual = settings.manualGearbox;
   rig.alignToCom(spec.comHeight, vehicle.wheels[0].local.z);
   rig.addLightsAndPlates(city.plates, owned.plate);
   rig.addHeadlightSpot();
   r.scene.add(rig.root);
   const sp = save.data.safePosition;
-  if (sp) vehicle.spawn(sp.x, sp.y + 0.6, sp.z, sp.yaw);
+  if (new URLSearchParams(location.search).has('pista')) vehicle.spawn(TRACK_SPAWN.x, 0.9, TRACK_SPAWN.z, TRACK_SPAWN.yaw);
+  else if (sp) vehicle.spawn(sp.x, sp.y + 0.6, sp.z, sp.yaw);
   else vehicle.spawn(SPAWN.x, groundHeight(SPAWN.x, SPAWN.z) + 0.9, SPAWN.z, SPAWN.yaw);
 
   progress(0.85, 'Gerando trânsito…');
@@ -117,7 +126,10 @@ async function boot() {
   const menu = new Menu(app, settings, {
     resume: () => setPaused(false),
     reposition: () => reposition(),
+    gotoTrack: () => { vehicle.spawn(TRACK_SPAWN.x, 0.9, TRACK_SPAWN.z, TRACK_SPAWN.yaw); cam.snap(); hud.toast('Pista de testes: reta à direita (sentido norte), slalom à esquerda, lombadas, rampa e círculo de derrapagem'); },
     settingsChanged: (s, reload) => {
+      vehicle.mode = s.driveMode;
+      vehicle.pt.manual = s.manualGearbox;
       cam.motion = s.cameraMotion;
       audio.setVolume(s.masterVolume);
       vehicle.tuning = s.tuning;
@@ -163,6 +175,22 @@ async function boot() {
   input.on('map', () => mapView.classList.toggle('show'));
   input.on('phone', () => hud.toast('Celular virtual (PRO MOBILITY, MAPAS, BANCO) chega na Fase 2'));
   input.on('interact', () => hud.toast('Nada para interagir aqui (missões na Fase 2)', 1800));
+  input.on('shiftUp', () => { if (!vehicle.pt.manual) setManual(true); vehicle.pt.requestShift(1); });
+  input.on('shiftDown', () => { if (!vehicle.pt.manual) setManual(true); vehicle.pt.requestShift(-1); });
+  input.on('gearbox', () => setManual(!vehicle.pt.manual));
+  input.on('driveMode', () => {
+    const order: DriveMode[] = ['comfort', 'sport', 'race'];
+    vehicle.mode = order[(order.indexOf(vehicle.mode) + 1) % order.length];
+    settings.driveMode = vehicle.mode;
+    save.markDirty();
+    hud.toast(`Modo ${DRIVE_MODES[vehicle.mode].label}`, 1600);
+  });
+  function setManual(on: boolean) {
+    vehicle.pt.manual = on;
+    settings.manualGearbox = on;
+    save.markDirty();
+    hud.toast(on ? 'Câmbio MANUAL — Shift sobe, Ctrl reduz (T volta ao automático)' : 'Câmbio AUTOMÁTICO', 2200);
+  }
   input.on('telemetry', () => { settings.showTelemetry = !settings.showTelemetry; hud.telemetry.classList.toggle('show', settings.showTelemetry); });
   hud.telemetry.classList.toggle('show', settings.showTelemetry);
   const testMode = new URLSearchParams(location.search).has('teste'); // testes automatizados: sem pausa automática
@@ -170,28 +198,33 @@ async function boot() {
   window.addEventListener('pagehide', () => void save.flush());
 
   // ---------- simulação ----------
-  let lastGear = vehicle.gear;
+  let lastShift = vehicle.pt.shifted;
   let safeTimer = 0, saveTimer = 0, streetTimer = 0, impactCooldown = 0;
   let street = '';
   let lastImpact = 0;
+  const lastLv = { x: 0, z: 0 };
   const stats = { collisions: 0 };
   const step = (dt: number) => {
     const cmd = input.read(dt);
     vehicle.step(dt, cmd);
     traffic.step(dt, vehicle.pos, vehicle.velocity);
     physics.step();
+    // impacto = variação brusca de velocidade horizontal com contato físico (a força de contato do Rapier
+    // dispara até em toques leves; a variação de velocidade reflete a severidade real)
     impactCooldown -= dt;
-    for (const im of physics.impacts) {
-      if (!vehicle.colliderHandles.has(im.handle1) && !vehicle.colliderHandles.has(im.handle2)) continue;
-      if (impactCooldown <= 0 && im.force > 4000) {
-        audio.impact(im.force);
-        cam.impact(im.force);
-        stats.collisions++;
-        lastImpact = im.force;
-        impactCooldown = 0.25;
-      }
+    const lvNow = vehicle.body.linvel();
+    const dvh = Math.hypot(lvNow.x - lastLv.x, lvNow.z - lastLv.z);
+    lastLv.x = lvNow.x; lastLv.z = lvNow.z;
+    const touching = physics.impacts.some((im) => vehicle.colliderHandles.has(im.handle1) || vehicle.colliderHandles.has(im.handle2));
+    if (touching && dvh > 0.22 && impactCooldown <= 0) {
+      const sev = Math.min(1, dvh / 4); // 0..1
+      audio.impact(sev * 60000);
+      cam.impact(sev * 40000);
+      stats.collisions++;
+      lastImpact = dvh;
+      impactCooldown = 0.25;
     }
-    if (vehicle.gear !== lastGear) { audio.shift(); lastGear = vehicle.gear; }
+    if (vehicle.pt.shifted !== lastShift) { audio.shift(); lastShift = vehicle.pt.shifted; }
     audio.setHorn(cmd.horn);
     // progressão real: distância percorrida
     save.data.progression.distanceKm = (save.data.progression.distanceKm ?? 0) + (vehicle.velocity.length() * dt) / 1000;
@@ -221,21 +254,24 @@ async function boot() {
     traffic.render(alpha, false);
     lampTimer -= frameDt;
     if (lampTimer <= 0) { signals.updateLamps(); lampTimer = 0.2; }
-    cam.update(frameDt, { pos: rp, quat: rq, velocity: vehicle.velocity, speed: vehicle.speed, longG: vehicle.longG, lateralG: vehicle.lateralG, yawRate: vehicle.yawRate, reversing: vehicle.gear === -1 }, physics, vehicle.body);
+    cam.update(frameDt, { pos: rp, quat: rq, velocity: vehicle.velocity, speed: vehicle.speed, longG: vehicle.longG, lateralG: vehicle.lateralG, yawRate: vehicle.yawRate, reversing: vehicle.gear === -1, bump: vehicle.bump }, physics, vehicle.body);
+    track.syncCones();
     r.followShadow(rp);
     const surf = vehicle.wheels[2].surface;
     audio.update({
       rpm: vehicle.rpm, redline: spec.engine.redline, idle: spec.engine.idle, throttle: vehicle.throttle, load: vehicle.load, limiter: vehicle.limiter,
       cylinders: spec.engine.cylinders, speed: vehicle.speed, skid: vehicle.skidAmount, surface: surf.audio, grounded: vehicle.grounded,
+      boost: vehicle.pt.boost, turbo: !!spec.engine.turbo, bump: vehicle.bump, engineVolume: settings.tuning.engineVolume ?? 1,
     }, frameDt);
     streetTimer -= frameDt;
     if (streetTimer <= 0) {
       streetTimer = 0.5;
       const n = graph.nearest(vehicle.pos.x, vehicle.pos.z);
-      street = n && n.d < 14 && n.piece.edge ? n.piece.edge.name : 'Fora da via';
+      street = rp.x >= -222 && rp.x <= -176 && Math.abs(rp.z) <= 152 ? 'Pista de testes' : n && n.d < 14 && n.piece.edge ? n.piece.edge.name : 'Fora da via';
     }
     hud.update({
       kmh: vehicle.kmh, rpm: vehicle.rpm, redline: spec.engine.redline, limiter: vehicle.limiter, gear: vehicle.gear, shifting: vehicle.shiftTimer > 0,
+      gearLabel: vehicle.pt.gearLabel(), mode: DRIVE_MODES[vehicle.mode].label, abs: vehicle.absActive, boost: vehicle.pt.boost, turbo: !!spec.engine.turbo,
       money: save.data.money, street, district: districtAt(rp.x, rp.z), esc: vehicle.escActive, tcs: vehicle.tcsActive, handbrake: vehicle.handbrake, lights: vehicle.lightsOn,
       flipped: vehicle.flipped > 1.5,
     });
@@ -251,19 +287,21 @@ async function boot() {
     const i = r.info();
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     const w = vehicle.wheels;
+    const ptn = vehicle.pt;
+    const cv = (ptn.powerKw * 1.3596).toFixed(0);
     return [
-      `FPS ${(1000 / loop.frameMs).toFixed(0)}  quadro ${loop.frameMs.toFixed(1)} ms  física ${loop.physicsMs.toFixed(2)} ms`,
-      `draw calls ${i.calls}  triângulos ${(i.triangles / 1000).toFixed(0)}k  pixel ratio ${r.pixelRatio.toFixed(2)}`,
-      `geometrias ${i.geometries}  texturas ${i.textures}  programas ${i.programs}`,
-      mem ? `heap JS ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : 'heap JS n/d (navegador não expõe)',
-      `vel ${vehicle.kmh.toFixed(1)} km/h  rpm ${vehicle.rpm.toFixed(0)}  marcha ${vehicle.gear === -1 ? 'R' : vehicle.gear}`,
-      `acel ${vehicle.throttle.toFixed(2)}  freio ${vehicle.brake.toFixed(2)}  direção ${vehicle.steer.toFixed(2)} (${THREE.MathUtils.radToDeg(vehicle.steerAngle).toFixed(1)}°)`,
+      `FPS ${(1000 / loop.frameMs).toFixed(0)}  quadro ${loop.frameMs.toFixed(1)} ms  física ${loop.physicsMs.toFixed(2)} ms  draw calls ${i.calls}  tri ${(i.triangles / 1000).toFixed(0)}k`,
+      mem ? `heap JS ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB  pixel ratio ${r.pixelRatio.toFixed(2)}` : `pixel ratio ${r.pixelRatio.toFixed(2)}`,
+      `vel ${vehicle.kmh.toFixed(1)} km/h  RPM ${vehicle.rpm.toFixed(0)}  marcha ${ptn.gearLabel()}  modo ${DRIVE_MODES[vehicle.mode].label}  embreagem ${ptn.clutch}`,
+      `torque ${ptn.engineTorque.toFixed(0)} N·m  potência ${cv} cv  turbo ${(ptn.boost * 100).toFixed(0)}%  força nas rodas ${(vehicle.wheelForce / 1000).toFixed(1)} kN`,
+      `acel ${vehicle.throttle.toFixed(2)} (efetivo ${ptn.throttle.toFixed(2)})  freio ${vehicle.brake.toFixed(2)}  direção ${vehicle.steer.toFixed(2)} (${THREE.MathUtils.radToDeg(vehicle.steerAngle).toFixed(1)}°)`,
       `G long ${vehicle.longG.toFixed(2)}  G lat ${vehicle.lateralG.toFixed(2)}  guinada ${vehicle.yawRate.toFixed(2)} rad/s`,
-      `carga  FE ${w[0].load.toFixed(0)}  FD ${w[1].load.toFixed(0)}  TE ${w[2].load.toFixed(0)}  TD ${w[3].load.toFixed(0)} N`,
-      `deriva FE ${THREE.MathUtils.radToDeg(w[0].slipLat).toFixed(1)}°  TE ${THREE.MathUtils.radToDeg(w[2].slipLat).toFixed(1)}°  patinação ${vehicle.wheelspin.toFixed(2)}`,
-      `ESC ${vehicle.escActive.toFixed(2)}  TCS ${vehicle.tcsActive.toFixed(2)}  superfície ${w[0].surface.label}`,
-      `colisões ${stats.collisions} (último ${(lastImpact / 1000).toFixed(1)} kN)  NPCs ${traffic.npcs.length}  estacionados ${traffic.parked.length}`,
-      `áudio motor: ${audio.engineMode}  instâncias ${city.stats.instances}  colisores ${city.stats.colliders}`,
+      `curso (mm)  FE ${(w[0].compression * 1000).toFixed(0)}  FD ${(w[1].compression * 1000).toFixed(0)}  TE ${(w[2].compression * 1000).toFixed(0)}  TD ${(w[3].compression * 1000).toFixed(0)}`,
+      `contato  ${w.map((x) => (x.grounded ? '●' : '○')).join(' ')}   carga (N) ${w.map((x) => x.load.toFixed(0)).join(' / ')}`,
+      `desliz. long κ  ${w.map((x) => x.slipRatio.toFixed(2)).join(' / ')}`,
+      `ângulo deriva  ${w.map((x) => THREE.MathUtils.radToDeg(x.slipLat).toFixed(1) + '°').join(' / ')}`,
+      `ABS ${vehicle.absActive ? 'atuando' : '—'}  ESC ${vehicle.escActive.toFixed(2)}  TCS ${vehicle.tcsActive.toFixed(2)}  superfície ${w[0].surface.label}`,
+      `colisões ${stats.collisions} (último Δv ${lastImpact.toFixed(1)} m/s)  NPCs ${traffic.npcs.length}  áudio: ${audio.engineMode}`,
     ].join('\n');
   };
 

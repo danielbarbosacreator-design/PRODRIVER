@@ -36,7 +36,34 @@ export interface DrivingTuning {
   gripMul: number;
   springMul: number;
   damperMul: number;
+  steerSensitivity: number; // multiplicador do esterçamento final
+  throttleResponse: number; // multiplicador da velocidade de resposta do acelerador
+  brakeResponse: number; // multiplicador da velocidade de resposta do freio
+  abs: number; // 0 = desligado, 1 = ligado
+  engineVolume: number; // 0..1.5
 }
+
+/** Modos de condução: alteram parâmetros reais da simulação (multiplicadores sobre a calibração). */
+export type DriveMode = 'comfort' | 'sport' | 'race';
+export interface DriveModePreset {
+  label: string;
+  throttleTau: number; // s — atraso da resposta do acelerador
+  pedalExp: number; // curva do pedal (1 = linear, >1 = progressiva)
+  upshift: [number, number]; // fração da faixa ociosa→corte para subir (acelerador 0 → 1)
+  downshift: [number, number];
+  shiftTimeMul: number;
+  steerRateMul: number;
+  assistMul: number;
+  escMul: number;
+  tcsMul: number;
+  damperMul: number;
+  springMul: number;
+}
+export const DRIVE_MODES: Record<DriveMode, DriveModePreset> = {
+  comfort: { label: 'COMFORT', throttleTau: 0.24, pedalExp: 1.6, upshift: [0.22, 0.62], downshift: [0.08, 0.32], shiftTimeMul: 1.35, steerRateMul: 0.85, assistMul: 1.2, escMul: 1.4, tcsMul: 1.4, damperMul: 0.85, springMul: 0.92 },
+  sport: { label: 'SPORT', throttleTau: 0.12, pedalExp: 1.25, upshift: [0.42, 0.9], downshift: [0.2, 0.5], shiftTimeMul: 1, steerRateMul: 1.05, assistMul: 1, escMul: 1, tcsMul: 1, damperMul: 1.1, springMul: 1.05 },
+  race: { label: 'RACE', throttleTau: 0.05, pedalExp: 1.0, upshift: [0.62, 0.97], downshift: [0.38, 0.66], shiftTimeMul: 0.65, steerRateMul: 1.2, assistMul: 0.55, escMul: 0.25, tcsMul: 0.3, damperMul: 1.25, springMul: 1.12 },
+};
 
 export const DEFAULT_TUNING: DrivingTuning = {
   steerInitial: 0.1,
@@ -52,6 +79,11 @@ export const DEFAULT_TUNING: DrivingTuning = {
   gripMul: 1,
   springMul: 1,
   damperMul: 1,
+  steerSensitivity: 1,
+  throttleResponse: 1,
+  brakeResponse: 1,
+  abs: 1,
+  engineVolume: 1,
 };
 
 export type CameraMode = 'perto' | 'longe' | 'capo' | 'interna';
@@ -63,6 +95,8 @@ export interface GameSettings {
   cameraMode: CameraMode;
   masterVolume: number;
   showTelemetry: boolean;
+  driveMode: DriveMode;
+  manualGearbox: boolean;
   tuning: DrivingTuning;
 }
 
@@ -73,6 +107,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cameraMode: 'perto',
   masterVolume: 0.8,
   showTelemetry: false,
+  driveMode: 'sport',
+  manualGearbox: false,
   tuning: { ...DEFAULT_TUNING },
 };
 

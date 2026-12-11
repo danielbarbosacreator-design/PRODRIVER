@@ -10,7 +10,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: 
 export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export interface HudState {
-  kmh: number; rpm: number; redline: number; limiter: boolean; gear: number; shifting: boolean;
+  kmh: number; rpm: number; redline: number; limiter: boolean; gear: number; shifting: boolean; gearLabel: string; mode: string; abs: number; boost: number; turbo: boolean;
   money: number; street: string; district: string; esc: number; tcs: number; handbrake: boolean; lights: boolean; flipped: boolean;
 }
 
@@ -42,6 +42,7 @@ export class Hud {
   private street: HTMLElement;
   private district: HTMLElement;
   private flags: HTMLElement;
+  private modeTag: HTMLElement;
   private toastBox: HTMLElement;
   private hint: HTMLElement;
   private flip: HTMLElement;
@@ -97,6 +98,7 @@ export class Hud {
         <circle cx="150" cy="150" r="58" class="hub"/>
       </svg>
       <div class="readout"><div class="speed">0</div><div class="unit">km/h</div></div>
+      <div class="modetag">SPORT</div>
       <div class="gearbox"><b class="gear">D</b><small class="gsub">1</small></div>
       <div class="flags"></div>`;
     this.root.appendChild(cluster);
@@ -108,6 +110,7 @@ export class Hud {
     this.rpmArc = cluster.querySelector('.rpmarc')!;
     this.redZone = cluster.querySelector('.redzone')!;
     this.flags = cluster.querySelector('.flags')!;
+    this.modeTag = cluster.querySelector('.modetag')!;
 
     const mm = el('div', 'minimap-wrap');
     this.root.appendChild(mm);
@@ -137,18 +140,19 @@ export class Hud {
     this.rpmArc.setAttribute('d', arc(72, A0, A0 + Math.max(0.5, t * (A1 - A0))));
     this.rpmArc.classList.toggle('hot', s.rpm > s.redline * 0.92);
     this.redZone.classList.toggle('flash', s.limiter);
-    const g = s.gear === -1 ? 'R' : 'D';
-    const sub = s.gear === -1 ? '' : s.shifting ? '·' : String(s.gear);
+    const g = s.gearLabel[0];
+    const sub = s.shifting ? '·' : s.gearLabel.slice(1);
     if (g + sub !== this.last.gear) {
       this.gear.textContent = g;
       this.gearSub.textContent = sub;
       this.gear.parentElement!.classList.toggle('rev', s.gear === -1);
       this.last.gear = g + sub;
     }
+    if (s.mode !== this.modeTag.textContent) this.modeTag.textContent = s.mode;
     if (s.money !== this.last.money) { this.money.textContent = brl(s.money); this.last.money = s.money; }
     if (s.street !== this.last.street) { this.street.textContent = s.street; this.last.street = s.street; }
     if (s.district !== this.last.district) { this.district.textContent = s.district; this.last.district = s.district; }
-    const f = `${s.esc > 0.05 ? '<i class="on">ESC</i>' : ''}${s.tcs > 0.05 ? '<i class="on">TCS</i>' : ''}${s.handbrake ? '<i class="on warn">(P)</i>' : ''}${s.lights ? '<i class="on">FARÓIS</i>' : ''}`;
+    const f = `${s.abs > 0 ? '<i class="on">ABS</i>' : ''}${s.turbo && s.boost > 0.15 ? `<i class="on boost">TURBO ${Math.round(s.boost * 100)}%</i>` : ''}${s.esc > 0.05 ? '<i class="on">ESC</i>' : ''}${s.tcs > 0.05 ? '<i class="on">TCS</i>' : ''}${s.handbrake ? '<i class="on warn">(P)</i>' : ''}${s.lights ? '<i class="on">FARÓIS</i>' : ''}`;
     if (f !== this.last.flags) { this.flags.innerHTML = f; this.last.flags = f; }
     this.flip.classList.toggle('show', s.flipped);
   }

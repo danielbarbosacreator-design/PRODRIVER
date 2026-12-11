@@ -70,6 +70,8 @@ canvas { display: block; }
 .gearbox .gsub { font-size: 13px; color: var(--blue2); font-weight: 700; }
 .gearbox.rev { border-color: #ff6a3d; box-shadow: 0 0 14px rgba(255, 106, 61, 0.55); }
 .gearbox.rev .gear { color: #ffb199; }
+.modetag { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); font-size: 10px; letter-spacing: 0.28em; color: var(--blue2); font-weight: 700; }
+.flags i.boost { color: #6fd3ff; border-color: #6fd3ff; }
 .flags { position: absolute; right: 8px; top: -8px; display: flex; gap: 6px; }
 .flags i { font-style: normal; font-size: 10px; letter-spacing: 0.12em; padding: 2px 6px; border-radius: 4px; color: #ffd166; border: 1px solid #ffd166; background: rgba(0, 0, 0, 0.4); }
 .flags i.warn { color: #ff6a3d; border-color: #ff6a3d; }
@@ -86,7 +88,7 @@ canvas { display: block; }
 .hint.fade { opacity: 0; }
 .flip { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); padding: 12px 20px; font-size: 18px; display: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 .flip.show { display: block; }
-.telemetry { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; position: absolute; top: 70px; right: 18px; margin: 0; padding: 10px 12px; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #cfe3ff; display: none; min-width: 270px; }
+.telemetry { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; position: absolute; top: 120px; right: 18px; margin: 0; padding: 10px 12px; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #cfe3ff; display: none; min-width: 270px; }
 .telemetry.show { display: block; }
 .badge-temp { position: absolute; top: 18px; right: 18px; padding: 7px 14px; font-size: 12px; color: #ffd166; max-width: 360px; pointer-events: auto; border-radius: 999px !important; border-color: rgba(255, 209, 102, 0.4) !important; }
 

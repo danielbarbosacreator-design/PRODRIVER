@@ -238,6 +238,7 @@ export const POIS: POI[] = BLOCKS.filter((b) => b.name).map((b) => ({
 
 /** Bairros fictícios (placa de localização do HUD). */
 export function districtAt(x: number, z: number) {
+  if (x >= -222 && x <= -176 && Math.abs(z) <= 152) return 'Pista de Testes';
   if (inHighway(x, z)) return 'Rodovia Litorânea';
   if (Math.abs(x) <= CITY_HALF && Math.abs(z) <= CITY_HALF) {
     if (z < 0) return x < 0 ? 'Jardim das Acácias' : 'Vila Industrial';

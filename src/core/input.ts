@@ -2,10 +2,11 @@
  * Entrada: teclado (prioridade) + gamepad básico. Fornece comandos brutos;
  * a progressividade da direção é aplicada no controlador do veículo (depende da velocidade).
  */
-export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry';
+export type Action = 'camera' | 'horn' | 'map' | 'phone' | 'lights' | 'reset' | 'pause' | 'interact' | 'telemetry' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'driveMode';
 
 const KEYMAP: Record<string, Action> = {
   KeyC: 'camera', KeyH: 'horn', KeyM: 'map', KeyP: 'phone', KeyL: 'lights', KeyR: 'reset', Escape: 'pause', KeyE: 'interact', F3: 'telemetry',
+  ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', KeyT: 'gearbox', KeyG: 'driveMode',
 };
 
 export interface DriveCommand {
@@ -20,8 +21,6 @@ export interface DriveCommand {
 export class Input {
   private keys = new Set<string>();
   private listeners = new Map<Action, Set<() => void>>();
-  private throttle = 0;
-  private brake = 0;
   enabled = true;
 
   constructor() {
@@ -52,11 +51,11 @@ export class Input {
     const dn = this.down('KeyS') || this.down('ArrowDown');
     const left = this.down('KeyA') || this.down('ArrowLeft');
     const right = this.down('KeyD') || this.down('ArrowRight');
-    this.throttle = approach(this.throttle, up ? 1 : 0, (up ? 6 : 10) * dt);
-    this.brake = approach(this.brake, dn ? 1 : 0, (dn ? 8 : 12) * dt);
+    // valores brutos: a resposta progressiva dos pedais fica no veículo (configurável)
+    void dt;
     const cmd: DriveCommand = {
-      throttle: this.throttle,
-      brake: this.brake,
+      throttle: up ? 1 : 0,
+      brake: dn ? 1 : 0,
       steerTarget: (left ? 1 : 0) - (right ? 1 : 0),
       steerAnalog: false,
       handbrake: this.down('Space'),

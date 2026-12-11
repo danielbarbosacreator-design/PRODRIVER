@@ -1,9 +1,10 @@
-import { QUALITY, DEFAULT_TUNING, type DrivingTuning, type GameSettings, type QualityLevel } from '../core/config';
+import { QUALITY, DEFAULT_TUNING, DRIVE_MODES, type DriveMode, type DrivingTuning, type GameSettings, type QualityLevel } from '../core/config';
 import { el } from './hud';
 
 export interface MenuHooks {
   resume(): void;
   reposition(): void;
+  gotoTrack(): void;
   settingsChanged(s: GameSettings, needsReload: boolean): void;
   exportSave(): string;
   importSave(text: string): Promise<void>;
@@ -13,6 +14,10 @@ export interface MenuHooks {
 }
 
 const TUNING_UI: [keyof DrivingTuning, string, number, number, number][] = [
+  ['steerSensitivity', 'Sensibilidade da direção', 0.6, 1.4, 0.02],
+  ['throttleResponse', 'Resposta do acelerador', 0.4, 2, 0.05],
+  ['brakeResponse', 'Resposta dos freios', 0.4, 2, 0.05],
+  ['engineVolume', 'Volume do motor', 0, 1.5, 0.05],
   ['steerInitial', 'Resposta inicial da direção', 0, 0.3, 0.01],
   ['steerRiseLow', 'Velocidade de esterço (baixa vel.)', 0.5, 6, 0.1],
   ['steerRiseHigh', 'Velocidade de esterço (alta vel.)', 0.3, 4, 0.1],
@@ -37,7 +42,7 @@ export class Menu {
   constructor(parent: HTMLElement, private settings: GameSettings, private hooks: MenuHooks) {
     this.root = el('div', 'menu');
     this.root.innerHTML = `<div class="menu-card"><div class="menu-head"><h1>PRO DRIVE</h1><span>PAUSA</span></div>
-      <nav>${['Jogo', 'Gráficos', 'Calibração', 'Progresso', 'Controles', 'Créditos'].map((t, i) => `<button data-tab="${i}">${t}</button>`).join('')}</nav>
+      <nav>${['Jogo', 'Gráficos', 'Condução', 'Progresso', 'Controles', 'Créditos'].map((t, i) => `<button data-tab="${i}">${t}</button>`).join('')}</nav>
       <div class="menu-body"></div></div>`;
     parent.appendChild(this.root);
     this.body = this.root.querySelector('.menu-body')!;
@@ -56,7 +61,7 @@ export class Menu {
     b.innerHTML = '';
     const s = this.settings;
     if (i === 0) {
-      b.append(btn('Continuar', () => this.hooks.resume(), 'primary'), btn('Reposicionar veículo na via', () => { this.hooks.reposition(); this.hooks.resume(); }));
+      b.append(btn('Continuar', () => this.hooks.resume(), 'primary'), btn('Reposicionar veículo na via', () => { this.hooks.reposition(); this.hooks.resume(); }), btn('Ir para a pista de testes', () => { this.hooks.gotoTrack(); this.hooks.resume(); }));
       b.append(el('p', 'note', `Progresso salvo <b>localmente neste navegador</b> (${this.hooks.storageInfo()}). Não há sincronização online. Não use este armazenamento como base para competições públicas.`));
     } else if (i === 1) {
       const row = el('div', 'presets');
@@ -66,7 +71,13 @@ export class Menu {
       b.append(slider('Efeitos de movimento da câmera', s.cameraMotion, 0, 1, 0.05, (v) => { s.cameraMotion = v; this.hooks.settingsChanged(s, false); }));
       b.append(slider('Volume', s.masterVolume, 0, 1, 0.05, (v) => { s.masterVolume = v; this.hooks.settingsChanged(s, false); }));
     } else if (i === 2) {
-      b.append(el('p', 'note', 'Ajustes para calibrar a dirigibilidade durante os testes. Salvos com o progresso.'));
+      const modes = el('div', 'modes');
+      (Object.keys(DRIVE_MODES) as DriveMode[]).forEach((m) => modes.append(btn(DRIVE_MODES[m].label, () => { s.driveMode = m; this.hooks.settingsChanged(s, false); this.tab(2); }, s.driveMode === m ? 'primary' : '')));
+      b.append(el('h3', '', 'Modo de condução (tecla G)'), modes,
+        el('p', 'note', 'COMFORT: acelerador suave, trocas antecipadas, mais estabilidade. SPORT: resposta rápida, marchas esticadas. RACE: resposta agressiva, trocas no alto, menos eletrônica.'));
+      b.append(el('h3', '', 'Câmbio (tecla T)'), toggle('Câmbio manual (Shift sobe, Ctrl reduz)', s.manualGearbox, (v) => { s.manualGearbox = v; this.hooks.settingsChanged(s, false); }));
+      b.append(toggle('ABS', s.tuning.abs > 0.5, (v) => { s.tuning.abs = v ? 1 : 0; this.hooks.settingsChanged(s, false); }));
+      b.append(el('h3', '', 'Ajustes finos'));
       for (const [k, label, min, max, step] of TUNING_UI) {
         b.append(slider(label, s.tuning[k], min, max, step, (v) => { s.tuning[k] = v; this.hooks.settingsChanged(s, false); }));
       }

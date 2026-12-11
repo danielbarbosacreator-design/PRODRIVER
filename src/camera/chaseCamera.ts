@@ -11,6 +11,7 @@ export interface CamTarget {
   lateralG: number;
   yawRate: number;
   reversing: boolean;
+  bump?: number; // velocidade de compressão da suspensão (m/s)
 }
 
 const _f = new THREE.Vector3();
@@ -30,6 +31,7 @@ export class ChaseCamera {
   private lookAt = new THREE.Vector3();
   private pull = 0;
   private shake = 0;
+  private roll = 0;
   private t = 0;
   private initialized = false;
 
@@ -116,7 +118,12 @@ export class ChaseCamera {
     this.lookAt.lerp(_look, 1 - Math.exp(-14 * dt));
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.lookAt);
-    this.setFov(60 + Math.min(20, kmh * 0.1) * m, dt);
+    // inclinação sutil nas curvas (acompanha a aceleração lateral)
+    this.roll = THREE.MathUtils.lerp(this.roll, THREE.MathUtils.clamp(-t.lateralG * 0.025, -0.035, 0.035) * m, 1 - Math.exp(-3 * dt));
+    this.camera.rotateZ(this.roll);
+    // vibração vinda da suspensão (lombadas, meio-fio)
+    if (t.bump && t.bump > 0.8) this.shake = Math.min(1, this.shake + (t.bump - 0.8) * 0.05);
+    this.setFov(58 + Math.min(24, kmh * 0.12) * m, dt);
     this.applyShake(dt, kmh);
   }
 
