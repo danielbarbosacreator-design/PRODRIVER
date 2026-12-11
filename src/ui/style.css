@@ -138,6 +138,6 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
 @keyframes absPulse { 0% { background: rgba(255, 209, 102, 0.55); color: #10141c; } 100% { background: rgba(0, 0, 0, 0.4); color: #ffd166; } }
 @media (prefers-reduced-motion: reduce) { .flags i.abs { animation: none; } }
 /* setas (piscas) */
-.blinkers { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); display: flex; gap: 70px; pointer-events: none; }
+.blinkers { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 300px; pointer-events: none; } /* ladeando a placa de localização, longe dos avisos */
 .blinkers i { font-style: normal; font-size: 26px; color: rgba(49, 209, 88, 0.14); text-shadow: none; }
 .blinkers i.on { color: #31d158; text-shadow: 0 0 12px rgba(49, 209, 88, 0.85); }
