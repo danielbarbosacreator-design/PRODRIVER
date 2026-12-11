@@ -9,6 +9,8 @@ export interface Manifest {
   textures: Record<string, TexInfo>;
   hdri: { id: string; name: string; source: string; license: string; files: Record<string, string> } | null;
   failures: string[];
+  /** Caminhos substituídos na versão publicada (ex.: .glb → .gltf.json, .hdr → .rgbe.png). */
+  remap?: Record<string, string>;
 }
 
 export type TexSet = { map?: THREE.Texture; normalMap?: THREE.Texture; roughnessMap?: THREE.Texture; aoMap?: THREE.Texture };
@@ -25,7 +27,7 @@ export class Assets {
 
   async loadManifest() {
     try {
-      const r = await fetch('/assets/manifest.json', { cache: 'no-cache' });
+      const r = await fetch('assets/manifest.json', { cache: 'no-cache' });
       if (!r.ok) throw new Error(String(r.status));
       this.manifest = await r.json();
     } catch {
@@ -49,7 +51,7 @@ export class Assets {
     const key = `${kit}/${name}`;
     if (!this.modelCache.has(key)) {
       const p = this.has(kit, name)
-        ? this.gltf.loadAsync(`/assets/kenney/${kit}/${name}.glb`).then((g) => {
+        ? this.gltf.loadAsync(`assets/kenney/${kit}/${name}.glb`).then((g) => {
             g.scene.traverse((o) => {
               const m = o as THREE.Mesh;
               if (m.isMesh) {
@@ -72,7 +74,8 @@ export class Assets {
   }
 
   /** GLB fora dos kits (ex.: carros convertidos em public/assets/cars). */
-  url(url: string): Promise<THREE.Group | null> {
+  url(original: string): Promise<THREE.Group | null> {
+    const url = this.manifest?.remap?.[original] ?? original;
     if (!this.modelCache.has(url)) {
       this.modelCache.set(url, this.gltf.loadAsync(url).then((g) => {
         g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -90,7 +93,7 @@ export class Assets {
       const load = async (key: string, srgb: boolean) => {
         const url = info.maps[key];
         if (!url) return undefined;
-        const t = await this.tex.loadAsync('/' + url).catch(() => undefined);
+        const t = await this.tex.loadAsync(url).catch(() => undefined);
         if (!t) return undefined;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = this.anisotropy;
@@ -103,15 +106,47 @@ export class Assets {
   }
 
   async loadHdri(res: '1k' | '2k'): Promise<THREE.DataTexture | null> {
-    const f = this.manifest?.hdri?.files[res] ?? this.manifest?.hdri?.files['1k'];
-    if (!f) { this.missing.push('HDRI'); return null; }
-    try {
-      const t = await new RGBELoader().loadAsync('/' + f);
-      t.mapping = THREE.EquirectangularReflectionMapping;
-      return t;
-    } catch {
-      this.missing.push('HDRI');
-      return null;
+    const files = this.manifest?.hdri?.files ?? {};
+    for (const f of [files[res], files['1k']].filter(Boolean) as string[]) {
+      try {
+        const t = f.endsWith('.png') ? await loadRgbePng(f) : await new RGBELoader().loadAsync(f);
+        t.mapping = THREE.EquirectangularReflectionMapping;
+        return t;
+      } catch { /* tenta a próxima resolução */ }
     }
+    this.missing.push('HDRI');
+    return null;
   }
+}
+
+/**
+ * HDR em PNG opaco (versão publicada, onde .hdr não é servido): metade de cima = mantissas RGB,
+ * metade de baixo = expoente no canal R. Mesmo dado do .hdr original (RGBE), sem perdas.
+ */
+async function loadRgbePng(url: string): Promise<THREE.DataTexture> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const w = img.naturalWidth, h = img.naturalHeight / 2;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h * 2;
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const px = ctx.getImageData(0, 0, w, h * 2).data;
+  const out = new Uint16Array(w * h * 4); // meia precisão, como o RGBELoader (filtro linear garantido no WebGL2)
+  const half = THREE.DataUtils.toHalfFloat;
+  for (let i = 0; i < w * h; i++) {
+    const e = px[(w * h + i) * 4];
+    const f = e === 0 ? 0 : Math.pow(2, e - 128) / 255; // mesma conversão do RGBELoader
+    out[i * 4] = half(px[i * 4] * f);
+    out[i * 4 + 1] = half(px[i * 4 + 1] * f);
+    out[i * 4 + 2] = half(px[i * 4 + 2] * f);
+    out[i * 4 + 3] = half(1);
+  }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.flipY = true;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }

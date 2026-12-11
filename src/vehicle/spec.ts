@@ -115,7 +115,7 @@ export const ESPORTIVO_V10: VehicleSpec = {
  */
 export const SUV_ESPORTIVO: VehicleSpec = {
   id: 'suv-esportivo', name: 'SUV Esportivo V8 (teste)', category: 'SUV esportivo', powerCv: 600,
-  modelFile: '', modelUrl: '/assets/cars/audi-rsq8.glb', modelYaw: 0, length: 5.01,
+  modelFile: '', modelUrl: 'assets/cars/audi-rsq8.glb', modelYaw: 0, length: 5.01,
   mass: 2310, inertia: [4300, 4800, 1150], comHeight: 0.62, frontWeight: 0.56,
   wheelbase: 3.0, track: 1.68, wheelRadius: 0.397, wheelInertia: 1.7,
   suspension: { restLength: 0.28, springF: 68000, springR: 56000, bumpF: 4000, bumpR: 3300, reboundF: 6000, reboundR: 4900, arbF: 17000, arbR: 11000, rollCenterF: 0.12, rollCenterR: 0.18 },

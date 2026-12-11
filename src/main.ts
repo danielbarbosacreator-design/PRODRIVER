@@ -72,7 +72,10 @@ async function boot() {
   const owned = save.data.vehicles.find((v) => v.id === save.data.activeVehicleId)!;
   // ?carro=suv carrega o veículo de teste sem alterar o save
   const testCar = new URLSearchParams(location.search).get('carro');
-  const spec = testCar === 'suv' ? SPECS['suv-esportivo'] : SPECS[owned.specId];
+  const ownedSpec = SPECS[owned.specId];
+  // Sem o modelo do carro do save (kits Kenney ausentes), usa o SUV de teste em vez de um veículo provisório.
+  const ownedModelOk = !!ownedSpec.modelUrl || assets.has('car-kit', ownedSpec.modelFile);
+  const spec = testCar === 'suv' || !ownedModelOk ? SPECS['suv-esportivo'] : ownedSpec;
   const rig = await buildCarRig(assets, spec.modelFile, spec.length, spec.modelYaw, undefined, spec.modelUrl);
   const near = (v: number, ref: number) => THREE.MathUtils.clamp(v, ref * 0.85, ref * 1.15);
   const geom = rig.temporary ? undefined : {

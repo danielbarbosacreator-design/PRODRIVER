@@ -39,7 +39,7 @@ const TEXTURE_SLOTS = [
 ];
 const HDRI_PREFER = ['kloofendal_48d_partly_cloudy_puresky', 'kloofendal_43d_clear_puresky', 'qwantani_noon_puresky', 'qwantani_afternoon_puresky'];
 
-const manifest = { generatedAt: new Date().toISOString(), note: 'Somente recursos CC0. Ver ASSETS.md.', kenney: {}, textures: {}, hdri: null, failures: [] };
+const manifest = { generatedAt: new Date().toISOString(), note: 'Somente recursos CC0. Ver ASSETS.md.', kenney: {}, textures: {}, hdri: null, characters: null, failures: [] };
 
 async function get(url) {
   const res = await fetch(url, { headers: HEADERS, redirect: 'follow' });
@@ -151,11 +151,93 @@ async function fetchHdri() {
   console.log(`✓ Poly Haven HDRI: ${id}`);
 }
 
+/** Nomes das animações e dos ossos de um .glb (lendo só o bloco JSON). */
+async function glbInfo(file) {
+  const { readFile } = await import('node:fs/promises');
+  const b = await readFile(file);
+  if (b.readUInt32LE(0) !== 0x46546c67) return { animations: [], bones: 0, meshes: 0 };
+  const len = b.readUInt32LE(12);
+  const js = JSON.parse(b.subarray(20, 20 + len).toString('utf8'));
+  return {
+    animations: (js.animations || []).map((a) => a.name),
+    bones: (js.skins || []).reduce((n, s) => n + s.joints.length, 0),
+    meshes: (js.meshes || []).length,
+  };
+}
+
+/**
+ * Personagem jogável (Fase 4.0-1): Universal Animation Library (Quaternius, CC0) baixada do
+ * OpenGameArt — manequim humanoide com 120+ animações. Se o usuário tiver baixado manualmente o
+ * "Universal Base Characters [Standard]" (Quaternius, CC0, itch.io) em ~/Downloads ou assets-src/,
+ * os personagens humanos texturizados são extraídos e usam as mesmas animações (mesmo rig).
+ */
+async function fetchCharacters() {
+  const dest = path.join(OUT, 'characters');
+  const info = { license: 'CC0 1.0 Universal', author: 'Quaternius (quaternius.com)', anims: null, animSource: null, models: [], modelSource: null };
+  const page = 'https://opengameart.org/content/universal-animation-library';
+  const html = await (await get(page)).text();
+  const zipUrl = html.match(/href="(https:\/\/opengameart\.org\/sites\/default\/files\/[^"]+\.zip)"/i)?.[1];
+  if (!zipUrl) throw new Error(`zip não encontrado em ${page}`);
+  const work = path.join(TMP, 'ual');
+  await rm(work, { recursive: true, force: true });
+  const zip = path.join(work, 'ual.zip');
+  await download(zipUrl, zip);
+  execFileSync('unzip', ['-q', '-o', zip, '-d', path.join(work, 'x')]);
+  const glbs = (await listFiles(path.join(work, 'x'))).filter((f) => /\.glb$/i.test(f) && !/__MACOSX/.test(f));
+  if (!glbs.length) throw new Error('nenhum .glb no pacote da Universal Animation Library');
+  // prefere a versão Godot/Unreal (GLB) com mais animações
+  let best = null;
+  for (const f of glbs) {
+    const gi = await glbInfo(path.join(work, 'x', f));
+    console.log(`  UAL ${f}: ${gi.animations.length} animações, ${gi.bones} ossos, ${gi.meshes} malhas`);
+    if (!best || gi.animations.length > best.gi.animations.length) best = { f, gi };
+  }
+  await mkdir(path.join(dest, 'ual'), { recursive: true });
+  await cp(path.join(work, 'x', best.f), path.join(dest, 'ual', 'ual.glb'));
+  info.anims = 'assets/characters/ual/ual.glb';
+  info.animSource = page;
+  info.animNames = best.gi.animations;
+  console.log(`✓ Universal Animation Library: ${best.f} (${best.gi.animations.length} animações)`);
+
+  // Personagens humanos (opcional, download manual gratuito no itch.io)
+  const searchDirs = [path.join(ROOT, 'assets-src'), path.join(os.homedir(), 'Downloads')];
+  let ubc = null;
+  for (const d of searchDirs) {
+    if (!existsSync(d)) continue;
+    const f = (await readdir(d)).find((n) => /universal.?base.?characters.*\.zip$/i.test(n) && !/source/i.test(n));
+    if (f) { ubc = path.join(d, f); break; }
+  }
+  if (!ubc) {
+    console.log('  (opcional) Universal Base Characters não encontrado em ~/Downloads ou assets-src/ — usando o manequim da UAL.');
+  } else {
+    const w2 = path.join(TMP, 'ubc');
+    await rm(w2, { recursive: true, force: true });
+    execFileSync('unzip', ['-q', '-o', ubc, '-d', w2]);
+    const all = (await listFiles(w2)).filter((f) => !/__MACOSX/.test(f));
+    const models = all.filter((f) => /\.(glb|gltf)$/i.test(f));
+    await mkdir(path.join(dest, 'ubc'), { recursive: true });
+    for (const m of models) {
+      const dir = path.dirname(m);
+      const out = path.join(dest, 'ubc', dir);
+      if (!existsSync(out)) await cp(path.join(w2, dir), out, { recursive: true });
+      info.models.push(`assets/characters/ubc/${m.replace(/\\/g, '/')}`);
+    }
+    info.modelSource = 'https://quaternius.itch.io/universal-base-characters';
+    console.log(`✓ Universal Base Characters: ${models.length} modelos (${path.basename(ubc)})`);
+    for (const m of models.slice(0, 40)) console.log('   ', m);
+  }
+  manifest.characters = info;
+}
+
 function credits() {
   const lines = ['# Créditos e licenças de assets — PRO DRIVE', '', `Gerado em ${manifest.generatedAt} por scripts/fetch-assets.mjs. Somente CC0.`, ''];
   for (const [k, v] of Object.entries(manifest.kenney)) lines.push(`- **${k}** — ${v.author} — ${v.license} — ${v.source} — uso: ${v.use}`);
   for (const [k, v] of Object.entries(manifest.textures)) lines.push(`- **textura ${k}**: ${v.name} — ${v.authors.join(', ')} — ${v.license} — ${v.source}`);
   if (manifest.hdri) lines.push(`- **HDRI**: ${manifest.hdri.name} — ${manifest.hdri.authors.join(', ')} — ${manifest.hdri.license} — ${manifest.hdri.source}`);
+  if (manifest.characters) {
+    lines.push(`- **Animações do personagem**: Universal Animation Library — ${manifest.characters.author} — ${manifest.characters.license} — ${manifest.characters.animSource}`);
+    if (manifest.characters.modelSource) lines.push(`- **Personagens**: Universal Base Characters — ${manifest.characters.author} — ${manifest.characters.license} — ${manifest.characters.modelSource}`);
+  }
   if (manifest.failures.length) lines.push('', '## Falhas', ...manifest.failures.map((f) => `- ${f}`));
   return lines.join('\n') + '\n';
 }
@@ -165,6 +247,7 @@ for (const k of KENNEY) {
   try { await fetchKenney(k); } catch (e) { manifest.failures.push(`kenney ${k.slug}: ${e.message}`); console.warn(`✗ ${k.slug}: ${e.message}`); }
 }
 try { await fetchTextures(); } catch (e) { manifest.failures.push(`texturas: ${e.message}`); console.warn(`✗ texturas: ${e.message}`); }
+try { await fetchCharacters(); } catch (e) { manifest.failures.push(`personagem: ${e.message}`); console.warn(`✗ personagem: ${e.message}`); }
 try { await fetchHdri(); } catch (e) { manifest.failures.push(`hdri: ${e.message}`); console.warn(`✗ hdri: ${e.message}`); }
 await writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await writeFile(path.join(ROOT, 'ASSETS.md'), credits());

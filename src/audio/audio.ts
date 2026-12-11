@@ -108,7 +108,7 @@ export class AudioEngine {
 
   private async loadSamples(profile: string): Promise<boolean> {
     const c = this.ctx!;
-    const base = `/assets/audio/engine/${profile}/`;
+    const base = `assets/audio/engine/${profile}/`;
     const r = await fetch(base + 'profile.json', { cache: 'no-cache' });
     if (!r.ok) return false;
     const p = (await r.json()) as { samples: SampleDef[] };
